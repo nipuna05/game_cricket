@@ -8,14 +8,14 @@
   let timer = null;
 
   /* ---------- teams ---------- */
-  const CATS = { MEN: "Men's international", WOMEN: "Women's international", FRANCHISE: 'Franchise leagues', CLUB: 'Club cricket' };
-  const CATFMT = { MEN: ['T20', 'ODI', 'TEST', 'CLUB'], WOMEN: ['T20', 'ODI', 'TEST4'], FRANCHISE: ['T20'], CLUB: ['CLUB', 'TEST4', 'T20'] };
+  const CATS = { MEN: "Men's international", WOMEN: "Women's international", FRANCHISE: 'Franchise leagues', WFRANCHISE: "Women's franchise leagues", CLUB: 'Club cricket' };
+  const CATFMT = { MEN: ['T20', 'ODI', 'TEST', 'CLUB'], WOMEN: ['T20', 'ODI', 'TEST4'], FRANCHISE: ['T20'], WFRANCHISE: ['T20'], CLUB: ['CLUB', 'TEST4', 'T20'] };
   let BASE = null;
   const baseTeams = () => BASE || (BASE = CricketData2.buildAll());
   function allTeams() {
     const c = S.get().custom;
     const list = baseTeams().map(t => { const extra = c.players.filter(p => p.nation === t.id); return extra.length ? Object.assign({}, t, { players: t.players.concat(extra) }) : t; });
-    Object.values(c.nations).forEach(x => list.push({ id: x.id, name: x.name, color: x.color, custom: true, cat: x.cat || 'CLUB', group: 'My teams', women: x.cat === 'WOMEN', players: c.players.filter(p => p.nation === x.id) }));
+    Object.values(c.nations).forEach(x => list.push({ id: x.id, name: x.name, color: x.color, custom: true, cat: x.cat || 'CLUB', group: 'My teams', women: x.cat === 'WOMEN' || x.cat === 'WFRANCHISE', players: c.players.filter(p => p.nation === x.id) }));
     return list;
   }
   function nations() { const o = {}; allTeams().forEach(t => o[t.id] = t); return o; }
@@ -141,6 +141,7 @@
   /* ---------- play as one player (behind-the-batter view) ---------- */
   /* known left-handed batters (everyone else is shown right-handed: the data has no batting-hand field) */
   const LEFTIES = new Set(['rishabh pant', 'yashasvi jaiswal', 'ravindra jadeja', 'travis head', 'david warner', 'usman khawaja', 'quinton de kock', 'ben stokes', 'sam curran', 'shakib al hasan', 'sai sudharsan', 'tilak varma', 'shivam dube', 'axar patel', 'ishan kishan', 'alex carey', 'ben duckett', 'fakhar zaman', 'nicholas pooran', 'david miller', 'rachin ravindra', 'mitchell santner', 'tamim iqbal', 'kuldeep yadav', 'shaheen afridi', 'rahul tripathi', 'devdutt padikkal', 'nitish rana', 'shreyas iyer']);
+  CricketData2.LEFT_BATTERS.forEach(n => LEFTIES.add(n.toLowerCase()));
   const isLeft = p => LEFTIES.has(String(p.name || '').toLowerCase());
   const AS = { ov: 15, cat: 'MEN', fmt: 'T20', pitch: 'balanced', me: 'IND', opp: 'AUS', pid: null };
   function arcade() {

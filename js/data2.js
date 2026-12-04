@@ -83,6 +83,29 @@ TU|Tamil Union Cricket & Athletic Club|#7b0828|Sithara Hapuhinna~Thanuka Dabare~
   };
   /* known Sri Lankan club players: [role, bat, bowl, type] */
   const CLUB_STARS = { 'Angelo Mathews': ['AR', 70, 58, 'm'], 'Niroshan Dickwella': ['WK', 68, 0, ''], 'Ramesh Mendis': ['AR', 58, 68, 's'], 'Lasith Embuldeniya': ['BWL', 20, 70, 's'], 'Vishwa Fernando': ['BWL', 20, 68, 'f'], 'Sadeera Samarawickrama': ['BAT', 66, 0, ''], 'Duvindu Tillakaratne': ['BWL', 18, 66, 's'], 'Dilshan Madushanka': ['BWL', 12, 74, 'f'], 'Pulindu Perera': ['BAT', 60, 0, ''], 'Lahiru Madushanka': ['BWL', 18, 62, 'f'] };
+  const WFRANCHISE = `WPL|MI|Mumbai Indians Women|#1b6fc4|Sanika Chalke.Bs~Disha Kasat.Bm~Rahila Firdous.K~Harmanpreet Kaur.As~Akshita Bhagat.Am~Amanjot Kaur.Am~Melie Kerr.As~Hayley Matthews.As~Sajeevan Sajana.As~Nat Sciver-Brunt.Am~Shweta Sehrawat.As~Nicola Carey.Wm~Sanskriti Gupta.Ws~Shabnim Ismail.Wm~Tara Norris.Wm~Vaishnavi Sharma.Ws
+WPL|DC|Delhi Capitals Women|#1d5fd6|Jemimah Rodrigues.Bs~Deeya Yadav.Bs~Madiwala Mamatha.K~Kiran Navgire.B~Niki Prasad.Bs~Laura Wolvaardt.B~Lucy Hamilton.Af~Chinelle Henry.Am~Marizanne Kapp.Am~Uma Kashvi.As~Shafali Verma.As~Annabel Sutherland.Am~Kirstie Gordon.Ws~Minnu Mani.Ws~Nandani Sharma.Wm~Shree Charani.Ws
+WPL|GG|Gujarat Giants Women|#e0791a|Yastika Bhatia.K~Bharti Fulmali.Bm~Gunalan Kamalini.Ks~Beth Mooney.K~Ashleigh Gardner.As~Kanika Ahuja.As~Sophie Devine.Am~Kim Garth.Am~Orla Prendergast.Am~Samaira Raghav.As~Anushka Sharma.As~Georgia Wareham.As~Kashvee Gautam.Wm~Rajeshwari Gayakwad.Ws~Happy Kumari.Wm~Jintimani Kalita.Wm~Tanuja Kanwar.Ws~Renuka Singh.Wm
+WPL|RCB|Royal Challengers Bengaluru Women|#d4202a|Smriti Mandhana.Bm~Richa Ghosh.Km~Tejal Hasabnis.Bs~Kumar Prathyoosha.Km~Georgia Voll.Bs~Dinesh Vrinda.Bs~Nadine de Klerk.Am~Jess Jonassen.As~Shreyanka Patil.As~Ellyse Perry.Am~Sayali Satghare.Am~Chloe Tryon.As~Lauren Bell.Wm~Prema Rawat.Ws~Arundhati Reddy.Wm~Pooja Vastrakar.Wm~Radha Yadav.Ws
+WPL|UPW|UP Warriorz Women|#7c3aed|Meg Lanning.Bm~Harleen Deol.Bs~Shipra Giri.Ks~Phoebe Litchfield.Bs~Pratika Rawal.Bs~Simran Shaikh.Bs~Sushma Verma.K~Kathryn Bryce.Am~Grace Harris.As~Sophie Molineux.As~Shikha Pandey.Am~Sneh Rana.As~Deepti Sharma.As~Asha Sobhana.As~Sophie Ecclestone.Ws~Kranti Gaud.Wm~Sahana Pawar.Ws
+WBBL|ADS|Adelaide Strikers Women|#0ea5e9|Maia Bouchier.Bm~Emma de Broughe.Bm~Bridget Patterson.Bf~Laura Wolvaardt.B~Ellie Johnston.As~Eleanor Larosa.Am~Tahlia McGrath.Am~Ella Wilson.Am~Darcie Brown.Wf~Maggie Clark.Wm~Anesu Mushangwe.Ws~Madeline Penna.Ws~Megan Schutt.Wm~Amanda-Jade Wellington.Ws
+WBBL|BRH|Brisbane Heat Women|#e11d48|Yastika Bhatia.K~Lucinda Bourke.Bm~Annie O'Neil.Bs~Georgia Redmayne.K~Mikayla Wrigley.Km~Sianna Ginger.Am~Sarah Glenn.As~Lucy Hamilton.Af~Grace Harris.As~Charli Knott.As~Orla Prendergast.Am~Lily Bassingthwaighte.Wm~Bonnie Berry.Wm~Ayaka Kato-Stafford.Ws~Grace Parsons.Ws~Catherine White.Wm
+WBBL|HOH|Hobart Hurricanes Women|#6d28d9|Maddy Green.Bs~Lizelle Lee.Bm~Kate Pelle.Km~Chamari Athapaththu.As~Heather Graham.Am~Ella Hayward.As~Chinelle Henry.Am~Ruth Johnston.As~Hayley Silver-Holmes.Am~Amy Smith.As~Rachel Trenaman.As~Nicola Carey.Wm~Lauren Smith.Ws~Linsey Smith.Ws~Molly Strano.Ws
+WBBL|MLR|Melbourne Renegades Women|#dc2626|Nicole Faltum.K~Olivia Porter.Bm~Sophie Reid.K~Courtney Webb.Bs~Annie Wikman.Bm~Deandra Dottin.Am~Tess Flintoff.Am~Milly Illingworth.Af~Hayley Matthews.As~Sophie Molineux.As~Chloe Tryon.As~Georgia Wareham.As~Sara Kennedy.W~Tayla Vlaeminck.Wf
+WBBL|MLS|Melbourne Stars Women|#16a34a|Amy Jones.K~Meg Lanning.Bm~Zoe Samuel.Bm~Sophie Day.As~Charlie Dean.As~Kim Garth.Am~Dani Gibson.Am~Carly Leeson.Am~Rhys McKenna.Am~Naomi Stalenberg.Am~Maisy Gibson.Ws~Georgia Prestwidge.Wm
+WBBL|PRS|Perth Scorchers Women|#f97316|Mikayla Hinkley.Bm~Katie Mack.Bs~Ines Mckeon.B~Chloe Piparo.Bs~Chloe Ainsworth.Af~Sophie Devine.Am~Amy Edgar.Am~Fatima Sana.Am~Freya Kemp.Am~Alana King.As~Taneale Peschel.Am~Ruby Strange.Am~Ebony Hoskin.Wm~Lilly Mills.Ws
+WBBL|SYS|Sydney Sixers Women|#ec4899|Sophia Dunkley.Bs~Elsa Hunter.Bs~Grace Lyons.K~Caoimhe Bray.Am~Erin Burns.As~Alice Capsey.As~Ashleigh Gardner.As~Melie Kerr.As~Ellyse Perry.Am~Maitlan Brown.Wm~Lauren Cheatle.Wm~Sarah Coyte.Wm~Frankie Nicklin.Ws~Courtney Grace Sippel.Wm
+WBBL|SYT|Sydney Thunder Women|#84cc16|Sam Bates.K~Laura Harris.Bs~Heather Knight.Bs~Anika Learoyd.Bs~Phoebe Litchfield.Bs~Claire Moore.B~Georgia Voll.Bs~Tahlia Wilson.Km~Jemma Barsby.As~Nadine de Klerk.Am~Lucy Finn.Am~Nicola Hancock.Am~Hasrat Gill.As~Lauren Bell.Wm~Hannah Darlington.Wm
+HUNW|BPH|Birmingham Phoenix Women|#e8590c|Meg Austin.Bs~Tammy Beaumont.B~Davina Perrin.Bs~Jemima Spence.K~Ellyse Perry.Am~Alice Capsey.As~Fatima Sana.Am~Alana King.As~Emma Lamb.As~Kayla Reyneke.As~Phoebe Brett.Ws~Lauren Filer.Wf~Eva Gray.Wm~Linsey Smith.Ws~Mary Taylor.Wm
+HUNW|LNS|London Spirit Women|#1e40af|Amy Jones.K~Sterre Kalis.Bm~Marie Kelly.Bm~Seren Smale.K~Charlie Dean.As~Nadine de Klerk.Am~Deandra Dottin.Am~Mahika Gaur.Am~Grace Harris.As~Lucy Higham.As~Marizanne Kapp.Am~Charis Pavely.As~Olivia Barnes.Ws~Katie George.Wm~Josie Groves.Ws~Trudy Johnson.Wm~Hannah Rainey.Wm~Phoebe Turner.Wm
+HUNW|MSG|Manchester Super Giants Women|#9f1239|Meg Lanning.Bm~Richa Ghosh.Km~Smriti Mandhana.Bm~Mia Rogers.K~Grace Scrivens.Bs~Kathryn Bryce.Am~Joanne Gardner.As~Ryana MacDonald-Gay.Am~Paige Scholfield.Am~Mady Villiers.As~Natasha Wraith.A~Grace Ballinger.Wm~Maitlan Brown.Wm~Sophie Ecclestone.Ws~Beth Langston.Wm~Bex Tyson.Ws
+HUNW|MIL|MI London Women|#0b3d91|Kira Chathli.K~Eleanor Threlkeld.K~Hollie Armitage.As~Ella Claridge.Am~Alice Davidson-Richards.Am~Chinelle Henry.Am~Melie Kerr.As~Hayley Matthews.As~Alice Monaghan.Am~Nicola Carey.Wm~Kate Coppack.Wm~Kirstie Gordon.Ws~Danielle Gregory.Ws~Kalea Moore.Ws~Tara Norris.Wm~Alexa Stonehouse.Wm
+HUNW|SOB|Southern Brave Women|#0ea5a4|Maia Bouchier.Bm~Phoebe Franklin.Bm~Lizelle Lee.Bm~Bex Odgers.K~Laura Wolvaardt.B~Sophie Molineux.As~Naomi Dattani.Am~Katherine Fraser.As~Sarah Glenn.As~Jodi Grewcock.As~Charli Knott.As~Ellie Anderson.Wm~Lauren Bell.Wm~Tilly Corteen-Coleman.Ws~Daisy Gibb.Wm~Issy Wong.Wm
+HUNW|SUL|Sunrisers Leeds Women|#f59e0b|Katie Jones.K~Phoebe Litchfield.Bs~Emily Windsor.Bm~Lauren Winfield-Hill.B~Dani Gibson.Am~Darcey Carter.As~Jess Jonassen.As~Deepti Sharma.As~Bryony Smith.As~Annabel Sutherland.Am~Hannah Baker.Ws~Claudie Cooper.Ws~Kate Cross.Wm~Cassidy McCarthy.Wm~Chloe Skelton.Ws
+HUNW|TRR|Trent Rockets Women|#7c2d12|Sophia Dunkley.Bs~Bess Heath.K~Emma Jones.Bm~Ailsa Lister.K~Beth Mooney.K~Ashleigh Gardner.As~Georgia Adams.As~Georgia Elwiss.Am~Kim Garth.Am~Eve Jones.Am~Nat Sciver-Brunt.Am~Amu Surenkumar.Am~Samantha Bates.Ws~Katie Levick.Ws~Sophie Munro.Wm~Charley Phillips.Wm~Grace Johnson.Wm
+HUNW|WEF|Welsh Fire Women|#b91c1c|Sarah Bryce.K~Ella McCaughan.Bs~Rhianna Southby.K~Georgia Voll.Bs~Georgia Wareham.As~Heather Graham.Am~Niamh Holland.Am~Freya Kemp.Am~Orla Prendergast.Am~Sophia Smale.As~Em Arlott.Wm~Georgia Davis.Ws~Fi Morris.Ws~Grace Potts.Wm~Grace Thompson.Ws`;
+  const WLEAGUES = { WPL: "Women's Premier League", WBBL: "Women's Big Bash League", HUNW: 'The Hundred (women)' };
+  const LEFT_BATTERS = 'Sanika Chalke,Nicola Carey,Sanskriti Gupta,Shabnim Ismail,Tara Norris,Vaishnavi Sharma,Lucy Hamilton,Minnu Mani,Shree Charani,Yastika Bhatia,Gunalan Kamalini,Beth Mooney,Kanika Ahuja,Jintimani Kalita,Tanuja Kanwar,Smriti Mandhana,Jess Jonassen,Phoebe Litchfield,Sophie Molineux,Deepti Sharma,Eleanor Larosa,Maggie Clark,Lucinda Bourke,Georgia Redmayne,Chamari Athapaththu,Linsey Smith,Sophie Reid,Sophie Day,Maisy Gibson,Freya Kemp,Lauren Cheatle,Courtney Grace Sippel,Sam Bates,Jemma Barsby,Hasrat Gill,Charis Pavely,Grace Scrivens,Grace Ballinger,Bex Tyson,Naomi Dattani,Jodi Grewcock,Tilly Corteen-Coleman,Eve Jones'.split(',');
   const norm = s => s.toLowerCase().replace(/[^a-z]/g, '');
   const hash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
   const jit = (s, r) => (hash(s) % (r * 2 + 1)) - r;
@@ -128,6 +151,17 @@ TU|Tamil Union Cricket & Athletic Club|#7b0828|Sithara Hapuhinna~Thanuka Dabare~
       const players = parsePlayers(pl).map(q => { const f = find(q.name); if (f) { if (q.rt[0] === 'K') f.keeper = true; return f; } return sharedPlayer('F_', q.name, q.rt, 64, 1, lg); });
       teams.push({ id: lg + '_' + code, name, color, cat: 'FRANCHISE', group: LEAGUES[lg], league: lg, players });
     });
+    // women's franchise leagues (same player pool as women's internationals, so ratings carry over)
+    WFRANCHISE.split('\n').forEach(line => {
+      const [lg, code, name, color, pl] = line.split('|');
+      const players = parsePlayers(pl).map(q => {
+        const p = sharedPlayer('W_', q.name, q.rt, 60, 1, lg);
+        if (STARS[q.name] && !p._star) { p.bat = STARS[q.name][0]; p.bowl = STARS[q.name][1]; p._star = true; if (p.bowl >= 45 && !p.type) p.type = 'm'; if (p.bat >= 70 && p.bowl >= 60) p.role = 'AR'; }
+        if (q.rt[0] === 'K') p.keeper = true;
+        return p;
+      });
+      teams.push({ id: lg + '_' + code, name, color, cat: 'WFRANCHISE', group: WLEAGUES[lg], league: lg, women: true, players });
+    });
     // Sri Lankan clubs: XI from the latest match, listed in batting order († = keeper, (c) = captain)
     CLUBS.split('\n').forEach(line => {
       const [code, name, color, pl] = line.split('|');
@@ -158,6 +192,6 @@ TU|Tamil Union Cricket & Athletic Club|#7b0828|Sithara Hapuhinna~Thanuka Dabare~
     teams.forEach(t => t.players.forEach(p => { if (p._keepSeen) p.keeper = true; }));
     return teams;
   }
-  const api = { buildAll, LEAGUES };
+  const api = { buildAll, LEAGUES, LEFT_BATTERS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.CricketData2 = api;
 })(typeof window !== 'undefined' ? window : globalThis);

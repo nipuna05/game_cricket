@@ -8,7 +8,7 @@ A browser cricket game: pick your XI from current international squads, call the
 Open `index.html` in a browser. There is no build step and no server. It works on GitHub Pages as-is.
 
 ## Features
-- **Four separate categories** (teams only play inside their own category): **Men's international** (12 nations + Dream XI), **Women's international** (10 nations, T20/ODI/4-day Test), **Franchise leagues** (IPL, BBL, PSL, SA20, ILT20, The Hundred teams, T20/T10) and **Club cricket** (13 real Sri Lankan Major League clubs, 30-over, 4-day and T20).
+- **Four separate categories** (teams only play inside their own category): **Men's international** (12 nations + Dream XI), **Women's international** (10 nations, T20/ODI/4-day Test), **Franchise leagues** (IPL, BBL, PSL, SA20, ILT20, The Hundred teams, T20/T10), **Women's franchise leagues** (WPL, WBBL, The Hundred women: 21 teams) and **Club cricket** (13 real Sri Lankan Major League clubs, 30-over, 4-day and T20).
 - **Manual or automatic play**: before a match choose whether you control batting (shot intent each ball), bowling (bowler each over plus delivery) and fielding (field settings). Anything not ticked is simulated.
 - **Add any other nation or player** in *Teams & Data*.
 - **Play as a player**: pick one player and play his innings and his overs yourself. A behind-the-batter view (behind the bowler when you bowl) with animated characters, a fielder radar and a scoreboard. Batting is timing-based: choose direction (arrow keys/slider) and shot (Defend, Push, Drive, Loft), then swing as the ring shrinks, so perfect timing means more boundaries and fewer wickets. Bowling: choose the delivery, aim the marker, run in and release in the green zone for accuracy. Everyone else is simulated by the engine. Works in every format including Tests. After a boundary or wicket you can watch a slow-motion replay from the opposite camera. Known left-handed batters are drawn left-handed (the data has no batting-hand field, so others default to right-handed).
@@ -24,7 +24,8 @@ Open `index.html` in a browser. There is no build step and no server. It works o
 
 ## Data notes
 - Squads come from ESPNcricinfo (read in December 2026): men's and women's international squads, latest franchise squads, and the latest playing XI of each Sri Lankan club (11 players each).
-- Not included: CPL, LPL, the 100-ball Hundred format (Hundred teams play T20/T10), women's franchise leagues.
+- Women's franchise squads come from the latest 2026/27 (WPL, WBBL) and 2026 (Hundred) squads on Cricinfo; batting hand for known left-handers comes from there too.
+- Not included: CPL and LPL (not listed on Cricinfo's team index), the 100-ball Hundred format (Hundred teams play T20/T10).
 - **Ratings are approximate game ratings (0-100) written for this game.** They are not official statistics. Players from the original list keep hand-set ratings, and newly added players get role-based defaults, so adjust them as you like.
 - Career numbers in *Players* and *Records* come only from matches played in this game.
 

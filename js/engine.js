@@ -210,13 +210,21 @@
       const f = this.fmt, over = Math.floor(inn.balls / 6);
       const squad = inn.fielders.filter(p => p.bowl >= 25 && (p.type !== ''));
       let cand = squad.filter(p => p.id !== inn.lastBowler && (f.test || (inn.bowl[p.id] ? inn.bowl[p.id].balls : 0) < f.maxBowler * 6));
+      if (!f.test && !inn.superOver) { const ok = this.bowlerOptions(inn).filter(o => o.ok).map(o => o.p); if (ok.length) cand = ok; }   // plan the whole innings: nobody over their quota, no consecutive overs, enough overs left to finish
       if (inn.superOver) cand = inn.fielders.filter(isBowler).sort((a, b) => b.bowl - a.bowl).slice(0, 1);
       if (!cand.length) cand = squad.filter(p => p.id !== inn.lastBowler);
       if (!cand.length) cand = inn.fielders.filter(p => p.id !== inn.lastBowler);
       let best = null, bs = -1e9;
       cand.forEach(p => {
         const bb = inn.bowl[p.id] ? inn.bowl[p.id].balls : 0;
-        let s = this.bowlEff(inn, p) + (this.r() - 0.5) * 14;
+        let s = this.bowlEff(inn, p) + (this.r() - 0.5) * 8;
+        // current form: a bowler going for runs is rested for another bowler, one taking wickets / bowling economically is trusted
+        const bw = inn.bowl[p.id];
+        if (bw && bw.balls >= 6) {
+          const econ = bw.runs / (bw.balls / 6), par = f.test ? 3.2 : f.par * 0.95;
+          s += clamp((par - econ) * 2.6 + bw.wkts * 3.5, -16, 9);
+          if (bw.lastOver >= (f.test ? 9 : 13)) s -= 7;     // just got hit for a big over
+        }
         const left = f.test ? 99 : f.overs - over;
         if (!f.test) {
           const quota = f.maxBowler - bb / 6;
@@ -355,7 +363,7 @@
         overDone = true;
         const t = inn.striker; inn.striker = inn.non; inn.non = t;
         if (inn.overRuns === 0 && inn.overBalls.every(b => b === '0' || b === 'W')) bwl.maidens++;
-        inn.lastBowler = inn.cur; inn.cur = null; inn.legalInOver = 0;
+        if (inn.bowl[inn.cur]) inn.bowl[inn.cur].lastOver = inn.overRuns; inn.lastBowler = inn.cur; inn.cur = null; inn.legalInOver = 0;
         ev.overEnd = true; ev.overSummary = 'End of over ' + Math.floor(inn.balls / 6) + ': ' + inn.runs + '/' + inn.wkts;
       }
       // end-of-innings checks

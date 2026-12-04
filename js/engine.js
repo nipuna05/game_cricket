@@ -1,0 +1,560 @@
+/* Cricket match engine: ball-by-ball simulation following the Laws / standard playing conditions.
+   Works in the browser and in Node (for tests). */
+(function (root) {
+  const FORMATS0 = {
+    T10:  { key: 'T10',  name: 'T10',  overs: 10, maxBowler: 2,  pp: 3,  par: 10,  wk: 0.046, leagueOnly: true },
+    T20:  { key: 'T20',  name: 'T20',  overs: 20, maxBowler: 4,  pp: 6,  par: 8.2, wk: 0.046 },
+    ODI:  { key: 'ODI',  name: 'ODI',  overs: 50, maxBowler: 10, pp: 10, par: 5.8, wk: 0.030 },
+    CLUB: { key: 'CLUB', name: 'Club (30 overs)', overs: 30, maxBowler: 6, pp: 0, par: 5.2, wk: 0.040, club: true },
+    TEST: { key: 'TEST', name: 'Test (5 days)', overs: null, test: true, dayOvers: 90, days: 5, wk: 0.0120 },
+    TEST4: { key: 'TEST4', name: "4-day match (first-class / Women's Test)", overs: null, test: true, dayOvers: 90, days: 4, wk: 0.0130 }
+  };
+  /* Custom limited-overs format: key "X<n>" = n overs a side (2-50). Rules scale like the ICC conditions: 20% of the overs per bowler, powerplay ~30%. */
+  function customDef(n) {
+    const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
+    return { key: 'X' + n, name: n + '-over match', overs: n, custom: true, maxBowler: Math.ceil(n / 5), pp: n <= 10 ? Math.ceil(n * 0.3) : Math.round(lerp(6, 10, (n - 20) / 30)), par: n <= 10 ? 10 : n <= 20 ? lerp(10, 8.2, (n - 10) / 10) : lerp(8.2, 5.8, (n - 20) / 30), wk: n <= 20 ? 0.046 : lerp(0.046, 0.030, (n - 20) / 30) };
+  }
+  const FORMATS = new Proxy(FORMATS0, { get(t, k) { if (typeof k === 'string' && !(k in t) && /^X\d+$/.test(k)) { const n = +k.slice(1); if (n >= 2 && n <= 50) t[k] = customDef(n); } return t[k]; } });
+  const customKey = n => { n = Math.max(2, Math.min(50, Math.round(+n) || 20)); return 'X' + n; };
+  /* skill factor q in 0..1 (1 = perfect timing / pinpoint accuracy) -> multipliers on wicket probability and run weights */
+  function skillMods(q, role) {
+    if (role === 'bat') return q >= 0.85 ? { wk: 0.65, w4: 1.3, w6: 1.4, w0: 0.75 } : q >= 0.55 ? { wk: 0.95 } : q >= 0.3 ? { wk: 1.3, w4: 0.7, w6: 0.5, w0: 1.3 } : { wk: 2.0, w4: 0.4, w6: 0.2, w0: 1.6 };
+    return q >= 0.75 ? { wk: 1.35, w4: 0.75, w6: 0.7, w0: 1.15, wide: 0.5 } : q >= 0.4 ? {} : { wk: 0.7, w4: 1.35, w6: 1.3, w0: 0.8, wide: 2.2, nb: 2 };
+  }
+  const PITCHES = { balanced: 'Balanced', flat: 'Flat (batting)', green: 'Green (seam)', dusty: 'Dusty (spin)' };
+  /* Manual-control tables (multipliers on wicket probability and run weights) */
+  const FIELDS = {
+    attacking: { name: 'Attacking', wk: 1.22, w4: 1.12, w1: 0.9, w2: 0.9, w0: 1.05 },
+    balanced:  { name: 'Balanced' },
+    defensive: { name: 'Defensive', wk: 0.88, w4: 0.8, w6: 0.95, w1: 0.95, w0: 1.1 },
+    boundary:  { name: 'Boundary saving', wk: 0.92, w4: 0.72, w6: 0.88, w1: 1.15, w2: 1.15, w0: 0.9 }
+  };
+  const DELIVERIES = {
+    good:    { name: 'Good length', types: 'fms' },
+    yorker:  { name: 'Yorker', types: 'fm', wk: 1.25, w4: 0.9, w6: 0.55, w0: 1.15, nb: 2.5, wide: 1.4 },
+    bouncer: { name: 'Bouncer', types: 'fm', wk: 1.12, w4: 1.1, w6: 1.25, w0: 1.05, wide: 1.5 },
+    slower:  { name: 'Slower ball', types: 'fm', wk: 1.1, w4: 0.95, w6: 1.1, w0: 1.05 },
+    flighted:{ name: 'Flighted', types: 's', wk: 1.15, w4: 1.05, w6: 1.25, w0: 0.95 },
+    flat:    { name: 'Flat & quick', types: 's', wk: 1.05, w4: 0.88, w6: 0.8, w0: 1.1 },
+    googly:  { name: 'Variation / googly', types: 's', wk: 1.12, w4: 1.05, w6: 1.05, wide: 1.5 }
+  };
+  const SHOTS = {
+    defend: { name: 'Defend', i: 0.07, t: 0.03, wk: 0.8, w1: 0.8, w0: 1.35 },
+    rotate: { name: 'Rotate strike', i: 0.36, t: 0.10, w1: 1.5, w2: 1.25, w0: 0.65, wk: 0.95 },
+    attack: { name: 'Attack', i: 0.72, t: 0.28 },
+    big:    { name: 'Big hit', i: 1.0, t: 0.5, wk: 1.2 }
+  };
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  function mulberry(seed) { let a = seed >>> 0; return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  const isKeeper = p => p.role === 'WK' || !!p.keeper;
+  const isBowler = p => p.type !== '' && p.bowl >= 45;
+  const overStr = b => Math.floor(b / 6) + (b % 6 ? '.' + (b % 6) : '');
+
+  /* ---------- XI rules ---------- */
+  function validateXI(xi, fmtKey) {
+    const f = FORMATS[fmtKey], errs = [];
+    if (xi.length !== 11) errs.push('Select exactly 11 players (' + xi.length + ' selected).');
+    if (!xi.some(isKeeper)) errs.push('You need a wicket-keeper in the XI.');
+    const bw = xi.filter(isBowler);
+    if (xi.length === 11) {
+      if (f.test) { if (bw.length < 4) errs.push('Test XI needs at least 4 genuine bowlers (' + bw.length + ').'); }
+      else {
+        if (bw.length < 5) errs.push('Need at least 5 bowling options (' + bw.length + ') so no bowler exceeds ' + f.maxBowler + ' overs.');
+        if (bw.length * f.maxBowler < f.overs) errs.push('Bowling quota too low: ' + bw.length + ' bowlers x ' + f.maxBowler + ' = ' + bw.length * f.maxBowler + ' of ' + f.overs + ' overs.');
+      }
+    }
+    return errs;
+  }
+  function overall(p) { return p.role === 'WK' ? p.bat + 4 : p.role === 'BWL' ? p.bowl : p.role === 'AR' ? (p.bat + p.bowl) / 2 + 8 : p.bat; }
+  function autoPickXI(pool, fmtKey) {
+    const f = FORMATS[fmtKey], used = new Set(), xi = [];
+    const take = p => { if (p && !used.has(p.id)) { used.add(p.id); xi.push(p); } };
+    const by = (arr, fn) => arr.slice().sort((a, b) => fn(b) - fn(a));
+    take(by(pool.filter(isKeeper), p => p.bat + (p.role === 'WK' ? 5 : 0))[0]);
+    const nb = f.test ? 4 : 5;
+    by(pool.filter(p => isBowler(p) && !used.has(p.id)), p => p.bowl + (p.role === 'AR' ? p.bat * 0.35 : 0)).slice(0, nb).forEach(take);
+    by(pool.filter(p => !used.has(p.id)), p => p.bat).forEach(p => { if (xi.length < 11) take(p); });
+    by(pool.filter(p => !used.has(p.id)), overall).forEach(p => { if (xi.length < 11) take(p); });
+    // batting order: best batters first, bowlers last, keeper mid-order
+    return xi.sort((a, b) => (b.bat - (b.role === 'BWL' ? 30 : 0)) - (a.bat - (a.role === 'BWL' ? 30 : 0)));
+  }
+
+  /* ---------- Innings ---------- */
+  class Innings {
+    constructor(m, bi, o) {
+      o = o || {};
+      this.m = m; this.bi = bi; this.team = m.teams[bi];
+      this.order = o.order || m.xi[bi].slice();
+      this.fielders = m.xi[1 - bi];
+      this.keeper = this.fielders.find(p => p.role === 'WK') || this.fielders.find(p => p.keeper) || this.fielders[0];
+      this.runs = 0; this.wkts = 0; this.balls = 0; this.ballsInOver = 0; this.legalInOver = 0;
+      this.extras = { w: 0, nb: 0, b: 0, lb: 0 };
+      this.bat = {}; this.order.forEach(p => { this.bat[p.id] = { p, runs: 0, balls: 0, f4: 0, s6: 0, out: null, state: 'dnb' }; });
+      this.striker = this.order[0].id; this.non = this.order[1].id; this.next = 2;
+      this.bat[this.striker].state = 'in'; this.bat[this.non].state = 'in';
+      this.bowl = {}; this.lastBowler = null; this.cur = null; this.fow = [];
+      this.freeHit = false; this.overBalls = []; this.overRuns = 0;
+      this.maxBalls = o.maxBalls || null; this.maxWkts = o.maxWkts || 10;
+      this.target = o.target || null; this.done = false; this.declared = false;
+      this.superOver = !!o.superOver; this.chasing = !!o.chasing; this.label = o.label || '';
+      this.boundaries = 0;
+    }
+  }
+
+  /* ---------- Match ---------- */
+  class Match {
+    constructor(o) {
+      this.format = o.format; this.fmt = FORMATS[o.format];
+      this.teams = [o.teamA, o.teamB];           // {id,name,color}
+      this.xi = [o.xiA, o.xiB]; this.captain = [o.capA || o.xiA[0], o.capB || o.xiB[0]];
+      this.pitch = o.pitch || 'balanced';
+      this.control = o.control || null; this.focus = o.focus || null; this.overSet = null; this.women = !!o.women;
+      this.rng = o.seed != null ? mulberry(o.seed) : Math.random;
+      this.innings = []; this.cur = null; this.totalBalls = 0;
+      this.finished = false; this.result = null; this.followOn = false; this.log = [];
+      this.tossWinner = null; this.tossDecision = null; this.soRound = 0; this.mainInnings = 0;
+      this.wkMult = (this.fmt.test ? 0.55 + 0.9 * this.rng() : 0.85 + 0.3 * this.rng()) * (this.pitch === 'flat' ? 0.85 : this.pitch === 'green' ? 1.1 : 1);
+      this.rainLost = this.fmt.test && this.rng() < 0.6 ? Math.floor(this.rng() * 150) * 6 : 0;
+      this.stats = { catches: {}, stumpings: {}, runouts: {} };
+    }
+    r() { return this.rng(); }
+    doToss(callerIdx, call) {
+      const flip = this.r() < 0.5 ? 'heads' : 'tails';
+      this.tossWinner = flip === call ? callerIdx : 1 - callerIdx;
+      this.tossFlip = flip; return this.tossWinner;
+    }
+    chooseAI(idx) {  // AI decision on winning the toss
+      const f = this.fmt;
+      if (f.test) return (this.pitch === 'dusty' || this.r() < 0.25) ? 'bat' : (this.pitch === 'flat' ? 'bat' : 'bowl');
+      return this.pitch === 'dusty' ? 'bat' : (this.r() < 0.7 ? 'bowl' : 'bat');
+    }
+    start(decision) {
+      this.tossDecision = decision;
+      const batIdx = decision === 'bat' ? this.tossWinner : 1 - this.tossWinner;
+      this.firstBat = batIdx;
+      this.newInnings(batIdx);
+      this.say(this.teams[this.tossWinner].name + ' won the toss and chose to ' + decision + '.');
+    }
+    say(t) { this.log.push(t); }
+    newInnings(bi, extra) {
+      const f = this.fmt;
+      const o = Object.assign({}, extra || {});
+      if (!f.test && !o.superOver) o.maxBalls = f.overs * 6;
+      if (o.superOver) { o.maxBalls = 6; o.maxWkts = 2; }
+      const inn = new Innings(this, bi, o);
+      inn.index = this.innings.length;
+      this.innings.push(inn); this.cur = inn; return inn;
+    }
+    teamTotal(ti) { return this.innings.filter(i => i.bi === ti && !i.superOver).reduce((s, i) => s + i.runs, 0); }
+    ballsLeftTest() { return this.fmt.dayOvers * 6 * this.fmt.days - this.rainLost - this.totalBalls; }
+    day() { return Math.min(this.fmt.days, Math.floor(this.totalBalls / (this.fmt.dayOvers * 6)) + 1); }
+
+    /* effective ratings */
+    batEff(inn, b) {
+      const eye = Math.min(1, b.balls / (this.fmt.test ? 30 : 12));
+      let v = b.p.bat - (this.fmt.test ? 8 : this.fmt.key === 'ODI' ? 5 : 3) * (1 - eye);
+      if (this.pitch === 'flat') v += 3; if (this.pitch === 'green') v -= 2;
+      if (this.fmt.club) v = 55 + (v - 55) * 0.7;
+      return v;
+    }
+    bowlEff(inn, p) {
+      let v = p.bowl, o = Math.floor(inn.balls / 6);
+      if (this.fmt.test) v += (inn.index >= 2 ? 3 : 0);
+      const day = this.fmt.test ? this.day() : 1;
+      if (p.type === 'f') {
+        if (this.pitch === 'green') v += 5; if (this.pitch === 'dusty') v -= 4; if (this.pitch === 'flat') v -= 3;
+        if (o < (this.fmt.test ? 20 : 6)) v += 3;
+        if (this.fmt.test && (this.totalBalls / 6) % 80 < 12 && this.totalBalls > 480) v += 3;  // new ball after 80 overs
+      } else if (p.type === 's') {
+        if (this.pitch === 'dusty') v += 6; if (this.pitch === 'green') v -= 3; if (this.pitch === 'flat') v -= 3;
+        if (this.fmt.test) v += (day - 1) * 1.6;
+      if (this.fmt.test) v += (day - 1) * 1.2;
+      } else { if (this.pitch === 'flat') v -= 2; if (this.pitch === 'green') v += 2; }
+      if (this.fmt.club) v = 55 + (v - 55) * 0.7;
+      return v;
+    }
+    intent(inn) {
+      const f = this.fmt; const over = Math.floor(inn.balls / 6);
+      if (f.test) {
+        let i = 0.07 + (this.day() >= 4 ? 0.02 : 0);
+        if (inn.index === 3 && inn.target) {
+          const need = inn.target - inn.runs, bl = this.ballsLeftTest();
+          const rrr = need / Math.max(6, bl) * 6;
+          if (rrr > 4.2 || (rrr > 3.4 && inn.wkts >= 5)) i = 0.04;           // shut up shop, play for the draw
+          else if (rrr < 3.6 || bl < 400) i = 0.30;
+          else i = 0.2;
+        }
+        if (inn.index >= 2 && inn.lead > 250) i += 0.1;       // quick runs before a declaration
+        return i;
+      }
+      const left = f.overs - over; let i;
+      switch (f.key) {
+        case 'T10': i = over < 3 ? 0.85 : left <= 2 ? 1 : 0.8; break;
+        case 'T20': i = over < 6 ? 0.72 : left <= 4 ? 0.95 : 0.55; break;
+        case 'ODI': i = over < 10 ? 0.5 : left <= 10 ? 0.85 : 0.34; break;
+        default:    i = over < 6 ? 0.55 : left <= 5 ? 0.85 : 0.42;
+      }
+      if (inn.superOver) i = 1;
+      else if (inn.target) {
+        const bl = Math.max(1, inn.maxBalls - inn.balls), need = inn.target - inn.runs;
+        const rrr = need / bl * 6;
+        i += clamp((rrr - f.par) / 12, -0.12, 0.35);
+      }
+      if (inn.wkts >= 6 && !(inn.target && inn.maxBalls - inn.balls < 30)) i -= 0.08;
+      if (inn.freeHit) i += 0.2;
+      return clamp(i, 0.06, 1);
+    }
+
+    /* choose next bowler obeying max overs + no consecutive overs */
+    chooseBowler(inn) {
+      const f = this.fmt, over = Math.floor(inn.balls / 6);
+      const squad = inn.fielders.filter(p => p.bowl >= 25 && (p.type !== ''));
+      let cand = squad.filter(p => p.id !== inn.lastBowler && (f.test || (inn.bowl[p.id] ? inn.bowl[p.id].balls : 0) < f.maxBowler * 6));
+      if (inn.superOver) cand = inn.fielders.filter(isBowler).sort((a, b) => b.bowl - a.bowl).slice(0, 1);
+      if (!cand.length) cand = squad.filter(p => p.id !== inn.lastBowler);
+      if (!cand.length) cand = inn.fielders.filter(p => p.id !== inn.lastBowler);
+      let best = null, bs = -1e9;
+      cand.forEach(p => {
+        const bb = inn.bowl[p.id] ? inn.bowl[p.id].balls : 0;
+        let s = this.bowlEff(inn, p) + (this.r() - 0.5) * 14;
+        const left = f.test ? 99 : f.overs - over;
+        if (!f.test) {
+          const quota = f.maxBowler - bb / 6;
+          if (quota <= 1 && left > 6) s -= 12;               // do not burn the last over too early
+          if (left <= 4 && p.type === 'f') s += 6;           // death overs: pace
+          if (over < f.pp && p.type === 'f') s += 4;
+          if (over >= f.pp && over < f.overs - 5 && p.type === 's') s += 4;
+        } else { s -= Math.max(0, bb / 6 - 14) * 1.5; if (p.bowl < 55) s -= 25; }
+        if (p.role === 'BWL' || p.bowl >= 60) s += 0; else s -= 6;
+        if (s > bs) { bs = s; best = p; }
+      });
+      return best;
+    }
+
+    /* one delivery; returns event object */
+    step(ctl) {
+      ctl = ctl || {};
+      if (this.finished) return null;
+      const f = this.fmt, inn = this.cur;
+      if (inn.legalInOver === 0 && !inn.cur) {
+        const pi = this.pendingInput();
+        if (pi && pi.type === 'over' && !ctl.auto) return { kind: 'need', need: pi };
+        this.beginOver(inn, null, null);
+      }
+      const bwl = inn.bowl[inn.cur], bp = bwl.p, st = inn.bat[inn.striker], sp = st.p;
+      const ev = { kind: 'ball', inn: inn.index, bowler: bp.name, batter: sp.name, runs: 0, text: '', wicket: false, extra: null, boundary: 0, over: overStr(inn.balls), legal: true };
+
+      const rr = this.r.bind(this);
+      // manual choices only apply to the user's team; opposition settings come from the AI
+      let del = null, shot = null;
+      if (this.control && !inn.superOver) {
+        if (this.userFielding(inn) && this.control.bowl && ctl.delivery && DELIVERIES[ctl.delivery] && DELIVERIES[ctl.delivery].types.indexOf(bp.type) >= 0) del = ctl.delivery;
+        if (this.userBatting(inn) && this.control.bat && ctl.shot && SHOTS[ctl.shot]) shot = ctl.shot;
+      }
+      /* individual-player mode: the user's player supplies shot/delivery choice plus a skill factor (timing for batting, accuracy for bowling) */
+      let tm = {};
+      if (this.focus && !inn.superOver) {
+        const fo = this.focus;
+        if (fo.bat && inn.bi === 0 && sp.id === fo.id) { if (ctl.shot && SHOTS[ctl.shot]) shot = ctl.shot; if (typeof ctl.tq === 'number') tm = skillMods(ctl.tq, 'bat'); }
+        if (fo.bowl && inn.bi === 1 && bp.id === fo.id) { if (ctl.delivery && DELIVERIES[ctl.delivery] && DELIVERIES[ctl.delivery].types.indexOf(bp.type) >= 0) del = ctl.delivery; if (typeof ctl.acc === 'number') tm = skillMods(ctl.acc, 'bowl'); }
+      }
+      const fld = FIELDS[inn.field || 'balanced'], dl = del ? DELIVERIES[del] : {}, sh = shot ? SHOTS[shot] : {};
+      const mod = k => (fld[k] || 1) * (dl[k] || 1) * (sh[k] || 1) * (tm[k] || 1);
+      let forceNb = false;
+      if (del === 'bouncer' && !f.test) { inn.bouncers = (inn.bouncers || 0) + 1; if (inn.bouncers > 2) forceNb = true; }   // max 2 short balls per over
+      let pWide = (f.test ? 0.014 : 0.026) * (dl.wide || 1) * (tm.wide || 1), pNb = (bp.type === 'f' ? 0.009 : 0.004) * (dl.nb || 1) * (tm.nb || 1);
+      if (this.fmt.club) { pWide *= 1.6; pNb *= 1.6; }
+      const roll = forceNb ? pWide + pNb / 2 : rr();
+      let runs = 0, extraKind = null, legal = true, wicket = null, byeRuns = 0;
+      const q = (this.batEff(inn, st) - this.bowlEff(inn, bp)) / 100;
+      const intent = shot ? (f.test ? sh.t : sh.i) : this.intent(inn);
+
+      if (roll < pWide) {
+        extraKind = 'w'; legal = false; runs = 1 + (rr() < 0.07 ? 4 : 0) - (0);
+        if (rr() < 0.03 && !inn.freeHit) { // stumped off a wide
+          if (bp.type === 's') wicket = { kind: 'st', by: inn.keeper }; }
+      } else if (roll < pWide + pNb) {
+        extraKind = 'nb'; legal = false; runs = 1;
+      } else if (roll < pWide + pNb + 0.012) {
+        extraKind = rr() < 0.5 ? 'b' : 'lb'; byeRuns = rr() < 0.85 ? 1 : (rr() < 0.7 ? 2 : 4);
+      }
+
+      const faced = extraKind !== 'w';   // ball counted against batter (not for wides)
+      let batRuns = 0;
+      if (!extraKind || extraKind === 'nb') {
+        // run / wicket outcome off the bat
+        const pw0 = f.wk * this.wkMult * (0.7 + 0.75 * intent) * Math.exp(-2.1 * q) * (1 + 0.9 * Math.max(0, 1 - st.balls / 12));
+        let pw = clamp(pw0 * mod('wk'), 0.003, 0.14);
+        if (inn.freeHit || extraKind === 'nb') pw = 0;
+        if (rr() < pw) {
+          // choose dismissal
+          const t = bp.type, x = rr();
+          let kind;
+          if (t === 's') kind = x < 0.46 ? 'ct' : x < 0.66 ? 'b' : x < 0.82 ? 'lbw' : 'st';
+          else kind = x < 0.60 ? 'ct' : x < 0.80 ? 'b' : 'lbw';
+          if (kind === 'ct' && rr() < 0.045) { kind = 'drop'; }
+          if (kind === 'drop') { batRuns = rr() < 0.6 ? 1 : 0; ev.drop = true; }
+          else wicket = { kind, by: kind === 'ct' ? this.pickFielder(inn, bp) : kind === 'st' ? inn.keeper : null };
+        }
+        if (!wicket && !ev.drop) {
+          const w = this.runWeights(intent, q, inn, mod);
+          batRuns = this.pick(w, [0, 1, 2, 3, 4, 6]);
+          // run-out chance on running deliveries
+          if (!wicket && batRuns >= 1 && batRuns <= 3 && rr() < 0.010 + 0.004 * intent) {
+            wicket = { kind: 'ro', by: this.pickFielder(inn, null), who: rr() < 0.5 ? 'striker' : 'non' };
+            batRuns = batRuns - 1 > 0 ? batRuns - 1 : 0;
+          }
+        }
+      }
+      // apply
+      let total = runs + batRuns + byeRuns;
+      if (extraKind === 'w') { inn.extras.w += runs; bwl.runs += runs; bwl.w += runs; }
+      else if (extraKind === 'nb') { inn.extras.nb += 1; bwl.runs += 1 + batRuns; bwl.nb++; inn.bat[inn.striker].runs += batRuns; }
+      else if (extraKind === 'b' || extraKind === 'lb') { inn.extras[extraKind] += byeRuns; }
+      else { bwl.runs += batRuns; }
+      if (!extraKind) st.runs += batRuns;
+      if (extraKind === 'nb' && batRuns === 0) { /* nothing */ }
+      if (faced) st.balls++;
+      if (batRuns === 4) { st.f4++; ev.boundary = 4; inn.boundaries++; }
+      if (batRuns === 6) { st.s6++; ev.boundary = 6; inn.boundaries++; }
+      inn.runs += total; inn.overRuns += (extraKind === 'b' || extraKind === 'lb') ? 0 : total - 0;
+      if (legal) { inn.balls++; bwl.balls++; inn.legalInOver++; this.totalBalls++; }
+      ev.runs = total; ev.extra = extraKind; ev.legal = legal;
+      // free hit logic
+      const wasFH = inn.freeHit;
+      if (!f.test) { if (extraKind === 'nb') inn.freeHit = true; else if (legal) inn.freeHit = false; }
+      // strike rotation by runs run
+      const runsRun = extraKind === 'w' ? Math.max(0, runs - 1) : (batRuns >= 1 && batRuns !== 4 && batRuns !== 6 ? batRuns : 0) + byeRuns;
+      let swap = (runsRun % 2 === 1);
+
+      if (wicket) {
+        let outId = inn.striker;
+        if (wicket.kind === 'ro' && wicket.who === 'non') outId = inn.non;
+        if (wasFH && wicket.kind !== 'ro') { wicket = null; }
+        else this.dismiss(inn, outId, wicket, bwl, ev);
+      }
+      if (wicket && ev.wicket) {
+        // new batter takes the vacated end, crossing already accounted for in runs
+        if (inn.wkts < inn.maxWkts && inn.next < inn.order.length) {
+          const nb = inn.order[inn.next++]; inn.bat[nb.id].state = 'in';
+          if (ev.outId === inn.striker) inn.striker = nb.id; else inn.non = nb.id;
+        } else { inn.done = true; }
+        // runs completed before run-out: crossing
+        if (wicket.kind === 'ro' && swap) { const t = inn.striker; inn.striker = inn.non; inn.non = t; }
+        swap = false;
+      }
+      if (swap) { const t = inn.striker; inn.striker = inn.non; inn.non = t; }
+
+      ev.text = this.describe(ev, inn, bp, sp, wicket, extraKind, batRuns, byeRuns);
+      inn.overBalls.push(ev.wicket ? 'W' : extraKind === 'w' ? 'Wd' : extraKind === 'nb' ? 'Nb' + (batRuns || '') : extraKind ? (byeRuns + extraKind) : String(batRuns));
+      ev.score = inn.runs + '/' + inn.wkts;
+
+      // over completed
+      let overDone = false;
+      if (inn.legalInOver === 6) {
+        overDone = true;
+        const t = inn.striker; inn.striker = inn.non; inn.non = t;
+        if (inn.overRuns === 0 && inn.overBalls.every(b => b === '0' || b === 'W')) bwl.maidens++;
+        inn.lastBowler = inn.cur; inn.cur = null; inn.legalInOver = 0;
+        ev.overEnd = true; ev.overSummary = 'End of over ' + Math.floor(inn.balls / 6) + ': ' + inn.runs + '/' + inn.wkts;
+      }
+      // end-of-innings checks
+      this.checkEnd(inn, ev, overDone);
+      return ev;
+    }
+    pick(w, vals) { let s = 0; for (const x of w) s += x; let r = this.r() * s; for (let i = 0; i < w.length; i++) { r -= w[i]; if (r <= 0) return vals[i]; } return vals[0]; }
+    runWeights(i, q, inn, mod) {
+      const t = this.fmt.test;
+      let w0 = 0.50 - 0.34 * i + (t ? 0.22 : 0), w1 = 0.30 - 0.02 * i, w2 = 0.075 + 0.015 * i, w3 = 0.008;
+      let w4 = 0.040 + 0.135 * i, w6 = 0.006 + 0.125 * i;
+      w4 *= Math.exp(1.6 * q) * (t ? 0.75 : 1); w6 *= Math.exp(2.4 * q) * (t ? 0.6 : 1); w0 *= Math.exp(-1.3 * q);
+      if (this.fmt.club) { w0 *= 1.1; }
+      if (this.women) { w4 *= 0.88; w6 *= 0.5; w0 *= 1.05; }
+      if (mod) { w0 *= mod('w0'); w1 *= mod('w1'); w2 *= mod('w2'); w4 *= mod('w4'); w6 *= mod('w6'); }
+      return [w0, w1, w2, w3, w4, w6];
+    }
+    pickFielder(inn, bowler) {
+      const pool = inn.fielders.filter(p => !bowler || p.id !== bowler.id);
+      if (this.r() < 0.22) return inn.keeper;
+      return pool[Math.floor(this.r() * pool.length)];
+    }
+    dismiss(inn, outId, w, bwl, ev) {
+      const b = inn.bat[outId]; b.state = 'out'; inn.wkts++;
+      const bn = bwl.p.name, fn = w.by ? w.by.name : '';
+      b.outKind = w.kind; b.bowlerId = bwl.p.id; b.fielderId = w.by ? w.by.id : null;
+      if (w.kind === 'ct') { b.out = (w.by.id === bwl.p.id ? 'c & b ' + bn : 'c ' + fn + ' b ' + bn); bwl.wkts++; this.stats.catches[w.by.id] = (this.stats.catches[w.by.id] || 0) + 1; }
+      else if (w.kind === 'b') { b.out = 'b ' + bn; bwl.wkts++; }
+      else if (w.kind === 'lbw') { b.out = 'lbw b ' + bn; bwl.wkts++; }
+      else if (w.kind === 'st') { b.out = 'st †' + fn + ' b ' + bn; bwl.wkts++; this.stats.stumpings[w.by.id] = (this.stats.stumpings[w.by.id] || 0) + 1; }
+      else if (w.kind === 'ro') { b.out = 'run out (' + fn + ')'; this.stats.runouts[w.by.id] = (this.stats.runouts[w.by.id] || 0) + 1; }
+      ev.wicket = true; ev.outId = outId; ev.outName = b.p.name; ev.outText = b.out;
+      inn.fow.push({ n: inn.wkts, runs: inn.runs, name: b.p.name, over: overStr(inn.balls) });
+      b.outScore = b.runs;
+    }
+    describe(ev, inn, bp, sp, wicket, ek, br, byes) {
+      const base = bp.name + ' to ' + sp.name + ', ';
+      if (ev.wicket) return base + 'OUT! ' + ev.outName + ' ' + ev.outText + ' (' + inn.bat[ev.outId].runs + ').';
+      if (ev.drop) return base + 'catch DROPPED! ' + (br ? br + ' run.' : 'no run.');
+      if (ek === 'w') return base + 'wide, ' + (ev.runs > 1 ? ev.runs + ' runs.' : '1 run.');
+      if (ek === 'nb') return base + 'NO BALL' + (br ? ', ' + br + ' off the bat + 1.' : ', 1 run.') + (this.fmt.test ? '' : ' FREE HIT next!');
+      if (ek === 'b' || ek === 'lb') return base + byes + (ek === 'b' ? ' bye' : ' leg bye') + (byes > 1 ? 's.' : '.');
+      if (br === 6) return base + 'SIX! ' + pickOne(this, ['Smashed over the ropes', 'Cleared the boundary', 'Massive hit', 'Into the stands']) + '.';
+      if (br === 4) return base + 'FOUR! ' + pickOne(this, ['Pierces the gap', 'Cracked through the covers', 'Timed to perfection', 'Races away to the fence']) + '.';
+      if (br === 0) return base + 'no run.';
+      return base + br + (br > 1 ? ' runs.' : ' run.');
+    }
+
+    checkEnd(inn, ev, overDone) {
+      const f = this.fmt; let end = false, why = '';
+      if (inn.wkts >= inn.maxWkts || inn.done) { end = true; why = 'all out'; }
+      else if (inn.target && inn.runs >= inn.target) { end = true; why = 'target'; }
+      else if (inn.maxBalls && inn.balls >= inn.maxBalls) { end = true; why = 'overs'; }
+      if (f.test && !end) {
+        if (this.ballsLeftTest() <= 0) { end = true; why = 'time'; }
+        else if (overDone && this.aiDeclare(inn)) { end = true; why = 'declared'; inn.declared = true; }
+        if (overDone && !end && this.totalBalls % (f.dayOvers * 6) === 0) ev.stumps = 'Stumps, Day ' + (this.day() - 1) + ': ' + this.teams[inn.bi].name + ' ' + inn.runs + '/' + inn.wkts;
+      }
+      if (end) { inn.done = true; inn.endWhy = why; if (inn.cur) { inn.lastBowler = inn.cur; inn.cur = null; } this.afterInnings(inn, ev, why); }
+    }
+    aiDeclare(inn) {
+      const idx = inn.index; if (idx > 2 || inn.wkts >= 9) return false;
+      const rem = this.ballsLeftTest(), lead = this.teamTotal(inn.bi) + inn.runs - this.teamTotal(1 - inn.bi);
+      inn.lead = lead; const x = this.r();
+      if (idx === 0) return inn.runs >= 500 && x < 0.10 + (inn.runs - 500) / 1500 && rem < 2000;
+      if (idx === 1) return lead >= 300 && rem < 1700 && x < 0.2;
+      if (idx === 2) {
+        if (rem < 400 || lead < 150) return false;
+        const rrr = 6 * lead / rem;                      // rate the opposition would need
+        return rrr >= 4.3 && x < 0.30;
+      }
+      return false;
+    }
+    finish(winner, text) { this.finished = true; this.winner = winner; this.result = text; this.say(text); }
+    afterInnings(inn, ev, why) {
+      const f = this.fmt, nm = i => this.teams[i].name;
+      ev.inningsEnd = nm(inn.bi) + ' ' + inn.runs + (inn.wkts >= 10 || inn.wkts >= inn.maxWkts ? ' all out' : '/' + inn.wkts) + (inn.declared ? ' declared' : '');
+      if (f.test) return this.afterTest(inn, ev, why);
+      const bi = inn.bi, oi = 1 - bi;
+      if (inn.superOver) {
+        if (inn.index % 2 === 0) { const t = this.newInnings(oi, { superOver: true, target: inn.runs + 1, order: this.soOrder(oi), chasing: true }); this.cur.soFor = oi; }
+        else { // super over decided
+          const first = this.innings[inn.index - 1];
+          if (inn.runs > first.runs) this.finish(bi, nm(bi) + ' won the Super Over (' + inn.runs + '/' + inn.wkts + ' v ' + first.runs + '/' + first.wkts + ')');
+          else if (inn.runs < first.runs) this.finish(first.bi, nm(first.bi) + ' won the Super Over (' + first.runs + '/' + first.wkts + ' v ' + inn.runs + '/' + inn.wkts + ')');
+          else if (this.soRound < 2) this.startSuperOver(true);
+          else { const b0 = this.boundaryCount(0), b1 = this.boundaryCount(1); if (b0 !== b1) { const w = b0 > b1 ? 0 : 1; this.finish(w, nm(w) + ' won on boundary count (' + Math.max(b0, b1) + ' v ' + Math.min(b0, b1) + ')'); } else this.finish(null, 'Match tied'); }
+        }
+        return;
+      }
+      if (inn.index === 0) { this.newInnings(oi, { target: inn.runs + 1, chasing: true }); this.mainInnings = 1; return; }
+      // chase finished
+      const first = this.innings[0];
+      if (inn.runs >= inn.target) { this.finish(bi, nm(bi) + ' won by ' + (10 - inn.wkts) + ' wicket' + (10 - inn.wkts === 1 ? '' : 's') + ' (' + (inn.maxBalls - inn.balls) + ' balls remaining)'); }
+      else if (inn.runs === inn.target - 1) { this.say('Scores level! Super Over to decide it.'); this.startSuperOver(false); }
+      else this.finish(oi, nm(oi) + ' won by ' + (inn.target - 1 - inn.runs) + ' runs');
+    }
+    soOrder(ti) { return this.xi[ti].slice().sort((a, b) => b.bat - a.bat).slice(0, 3); }
+    boundaryCount(ti) { return this.innings.filter(i => i.bi === ti && !i.superOver).reduce((s, i) => s + i.boundaries, 0); }
+    startSuperOver(again) {
+      this.soRound++;
+      // team that batted second in the main match bats first in the super over
+      const firstBat = this.innings[1].bi;
+      const bi = again ? (this.soRound % 2 === 0 ? 1 - firstBat : firstBat) : firstBat;
+      this.newInnings(bi, { superOver: true, order: this.soOrder(bi), label: 'Super Over' });
+    }
+    afterTest(inn, ev, why) {
+      const nm = i => this.teams[i].name, idx = inn.index, bi = inn.bi, oi = 1 - bi;
+      const T = i => this.teamTotal(i);
+      if (why === 'time' || this.ballsLeftTest() <= 0) {
+        // time up: check if chase succeeded at the last ball
+        if (idx === 3 && inn.runs >= inn.target) return this.finish(bi, nm(bi) + ' won by ' + (10 - inn.wkts) + ' wickets');
+        return this.finish(null, 'Match drawn');
+      }
+      if (idx === 0) return void this.newInnings(oi);
+      if (idx === 1) {
+        const lead = T(0) - T(1);
+        const leader = lead >= 0 ? 0 : 1, trailer = 1 - leader, diff = Math.abs(lead);
+        const base = this.firstBat; // innings 0 team
+        if (diff >= 200 && this.r() < (diff >= 300 ? 0.55 : 0.25)) { this.followOn = true; this.say(nm(leader) + ' enforce the follow-on.'); return void this.newInnings(trailer, { label: 'Follow-on' }); }
+        return void this.newInnings(base);
+      }
+      if (idx === 2) {
+        if (T(bi) < T(oi)) return this.finish(oi, nm(oi) + ' won by an innings and ' + (T(oi) - T(bi)) + ' runs');
+        return void this.newInnings(oi, { target: T(bi) - T(oi) + 1, chasing: true });
+      }
+      // idx 3: chase over
+      if (inn.runs >= inn.target) return this.finish(bi, nm(bi) + ' won by ' + (10 - inn.wkts) + ' wicket' + (10 - inn.wkts === 1 ? '' : 's'));
+      if (inn.runs === inn.target - 1) return this.finish(null, 'Match tied');
+      return this.finish(oi, nm(oi) + ' won by ' + (inn.target - 1 - inn.runs) + ' runs');
+    }
+    /* ---- individual-player mode ----
+       Returns what the user's player must do now ({type:'bat'} or {type:'bowl'}), or null if the ball can be simulated. */
+    focusNeed() {
+      const fo = this.focus; if (!fo || this.finished) return null;
+      const inn = this.cur; if (inn.superOver) return null;
+      if (inn.legalInOver === 0 && !inn.cur) this.beginOver(inn, null, null);
+      if (fo.bat && inn.bi === 0 && inn.bat[inn.striker].p.id === fo.id) { const bp = inn.bowl[inn.cur].p; return { type: 'bat', bowlerName: bp.name, bowlerType: bp.type, batter: inn.bat[inn.striker].p, non: inn.bat[inn.non].p, bowler: bp, field: inn.field || 'balanced' }; }
+      if (fo.bowl && inn.bi === 1 && inn.cur === fo.id) { const bp = inn.bowl[inn.cur].p; return { type: 'bowl', bowler: bp, batter: inn.bat[inn.striker].p, non: inn.bat[inn.non].p, options: this.deliveryOptions(bp.type), bouncers: inn.bouncers || 0, field: inn.field || 'balanced' }; }
+      return null;
+    }
+    /* ---- manual control helpers ---- */
+    userFielding(inn) { return !!this.control && inn.bi === 1; }
+    userBatting(inn) { return !!this.control && inn.bi === 0; }
+    inPP(inn) { const f = this.fmt; return !f.test && !inn.superOver && f.pp > 0 && Math.floor(inn.balls / 6) < f.pp; }
+    allowedFields(inn) { return this.inPP(inn) ? ['attacking', 'balanced'] : ['attacking', 'balanced', 'defensive', 'boundary']; }
+    // The AI keeps a neutral field so existing match balance is unchanged; the user's choices are the only deviation.
+    aiField(inn) { return 'balanced'; }
+    deliveryOptions(type) { return Object.keys(DELIVERIES).filter(k => DELIVERIES[k].types.indexOf(type) >= 0); }
+    bowlerOptions(inn) {
+      const f = this.fmt, pool = inn.fielders.filter(p => p.type !== '' && p.bowl >= 25);
+      const bowled = p => (inn.bowl[p.id] ? inn.bowl[p.id].balls : 0);
+      const over = Math.floor(inn.balls / 6), rem = f.test || inn.superOver ? 0 : f.overs - over - 1;   // overs still to bowl after this one
+      const left = p => f.maxBowler - bowled(p) / 6;
+      return pool.map(p => {
+        let why = '';
+        if (p.id === inn.lastBowler) why = 'bowled the previous over';
+        else if (!f.test && bowled(p) >= f.maxBowler * 6) why = 'has bowled the maximum ' + f.maxBowler + ' overs';
+        else if (rem > 0) {
+          // can the remaining overs still be filled with no bowler on twice in a row and nobody over the limit?
+          const hi = Math.ceil(rem / 2), lo = Math.floor(rem / 2);
+          const cap = pool.reduce((t, q) => t + Math.min(left(q) - (q === p ? 1 : 0), q === p ? lo : hi), 0);
+          if (cap < rem) why = 'choosing them now would leave too few legal overs to finish the innings';
+        }
+        const b = inn.bowl[p.id];
+        return { p, ov: overStr(bowled(p)), wkts: b ? b.wkts : 0, runs: b ? b.runs : 0, ok: !why, why };
+      });
+    }
+    pendingInput() {
+      if (this.finished || !this.control) return null;
+      const inn = this.cur; if (inn.superOver) return null;
+      if (this.userFielding(inn)) {
+        if (inn.legalInOver === 0 && !inn.cur && (this.control.bowl || this.control.field)) return { type: 'over', over: Math.floor(inn.balls / 6) + 1, bowl: !!this.control.bowl, field: !!this.control.field, options: this.bowlerOptions(inn), fields: this.allowedFields(inn), pp: this.inPP(inn) };
+        if (this.control.bowl && inn.cur) return { type: 'delivery', options: this.deliveryOptions(inn.bowl[inn.cur].p.type), bouncers: inn.bouncers || 0 };
+        return null;
+      }
+      if (this.userBatting(inn) && this.control.bat) return { type: 'shot' };
+      return null;
+    }
+    beginOver(inn, bowlerId, field) {
+      const bw = bowlerId ? inn.fielders.find(p => p.id === bowlerId) : this.chooseBowler(inn);
+      inn.cur = bw.id; inn.bouncers = 0;
+      if (!inn.bowl[bw.id]) inn.bowl[bw.id] = { p: bw, balls: 0, runs: 0, wkts: 0, maidens: 0, w: 0, nb: 0 };
+      inn.overRuns = 0; inn.overBalls = [];
+      inn.field = field && this.allowedFields(inn).indexOf(field) >= 0 ? field : this.aiField(inn);
+    }
+    /* user's choice for the coming over: {bowlerId, field}; returns an error message or null */
+    setOver(o) {
+      const inn = this.cur;
+      if (o.bowlerId) { const opt = this.bowlerOptions(inn).find(x => x.p.id === o.bowlerId); if (!opt) return 'Not a valid bowler.'; if (!opt.ok) return opt.p.name + ' ' + opt.why + '.'; }
+      if (o.field && this.allowedFields(inn).indexOf(o.field) < 0) return 'That field is not allowed in the powerplay (max 2 fielders outside the circle).';
+      this.beginOver(inn, o.bowlerId || null, o.field || null); return null;
+    }
+    playAll() { let g = 0; while (!this.finished && g++ < 200000) this.step({ auto: true }); return this; }
+    // one over (or until innings/match change)
+    playOver() { const n = this.cur.index; let evs = []; while (!this.finished) { const e = this.step(); evs.push(e); if (e.overEnd || e.inningsEnd) break; } return evs; }
+  }
+  function pickOne(m, a) { return a[Math.floor(m.r() * a.length)]; }
+
+  const api = { customKey, FIELDS, DELIVERIES, SHOTS, FORMATS, PITCHES, Match, validateXI, autoPickXI, overStr, isBowler, overall, mulberry };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.CricketEngine = api;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -1,0 +1,32 @@
+# Cricket Manager
+
+Two games in one: **Game 1 Team Manager** (pick the XI, simulate or manually control the whole match, tournaments) and **Game 2 Play as a Player** (play one player's innings and overs yourself). Both share players, rules and records.
+
+A browser cricket game: pick your XI from current international squads, call the toss, and watch a ball-by-ball match simulation that follows real cricket rules. Stats and records are kept in your browser.
+
+## Run it
+Open `index.html` in a browser. There is no build step and no server. It works on GitHub Pages as-is.
+
+## Features
+- **Four separate categories** (teams only play inside their own category): **Men's international** (12 nations + Dream XI), **Women's international** (10 nations, T20/ODI/4-day Test), **Franchise leagues** (IPL, BBL, PSL, SA20, ILT20, The Hundred teams, T20/T10) and **Club cricket** (13 real Sri Lankan Major League clubs, 30-over, 4-day and T20).
+- **Manual or automatic play**: before a match choose whether you control batting (shot intent each ball), bowling (bowler each over plus delivery) and fielding (field settings). Anything not ticked is simulated.
+- **Add any other nation or player** in *Teams & Data*.
+- **Play as a player**: pick one player and play his innings and his overs yourself. A behind-the-batter view (behind the bowler when you bowl) with animated characters, a fielder radar and a scoreboard. Batting is timing-based: choose direction (arrow keys/slider) and shot (Defend, Push, Drive, Loft), then swing as the ring shrinks, so perfect timing means more boundaries and fewer wickets. Bowling: choose the delivery, aim the marker, run in and release in the green zone for accuracy. Everyone else is simulated by the engine. Works in every format including Tests. After a boundary or wicket you can watch a slow-motion replay from the opposite camera. Known left-handed batters are drawn left-handed (the data has no batting-hand field, so others default to right-handed).
+- **Ground view**: a 2D ground in every live match shows the batters, bowler, keeper and fielders. Fielders move to the field you set (attacking, balanced, defensive, boundary), and each ball is animated: run-up, delivery, shot, boundaries, catches, bowled, wides and runs between the wickets. Slow/Normal/Fast sets animation speed; "Sim over" and "Auto-finish" skip it.
+- **Custom overs**: pick "Custom overs…" in Play or Tournaments to set 2-50 overs a side (not for Tests). Bowler limit (20% of overs) and powerplay scale automatically, and records are kept per overs setting.
+- **Formats**: T20, ODI, Test (5 days), 4-day first-class/women's Test, Club (30 overs). **T10 is available in leagues only.**
+- **XI selection rules**: exactly 11, a wicket-keeper, enough bowlers to cover the overs, batting order and captain.
+- **Match rules**: 6 legal balls per over, wides and no-balls (re-bowled, +1 run), free hit after a no-ball, max overs per bowler, no consecutive overs, powerplay, bowled/caught/lbw/stumped/run-out, dropped catches, byes and leg byes. Ties in limited overs go to a Super Over. Tests have follow-on (200+), declarations, new ball, day stumps, draws, ties and weather time loss.
+- **Tournaments**: create your own competition with any teams you choose: league (round robin + play-offs), World Cup style (2 groups, semi-finals, final), knockout cup, or a bilateral series / championship (e.g. a 3-Test series). T10 is available here. You can play your team's matches yourself or simulate everything.
+- **Separate records**: every tournament keeps its own player stats, team records and scorecards in its own storage entry. They do not touch your main career records unless you tick *Also count in career records* when creating it.
+- **Records by category**: click any player in *Players* to see their record per category (Career per format, and each tournament per format). In a live match, each batter and the bowler show their record for that match's category.
+- **Stats and records**: career batting, bowling and fielding per format, team records, leaderboards (switchable by competition), and full saved scorecards.
+
+## Data notes
+- Squads come from ESPNcricinfo (read in December 2026): men's and women's international squads, latest franchise squads, and the latest playing XI of each Sri Lankan club (11 players each).
+- Not included: CPL, LPL, the 100-ball Hundred format (Hundred teams play T20/T10), women's franchise leagues.
+- **Ratings are approximate game ratings (0-100) written for this game.** They are not official statistics. Players from the original list keep hand-set ratings, and newly added players get role-based defaults, so adjust them as you like.
+- Career numbers in *Players* and *Records* come only from matches played in this game.
+
+## Files
+`index.html`, `css/style.css`, `js/data.js` (men's players), `js/data2.js` (women, franchise, club teams), `js/engine.js` (rules and simulation), `js/store.js` (records in localStorage), `js/ground.js` (top-down ground), `js/arcade.js` (player-view characters and timing), `js/app.js` (UI).

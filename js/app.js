@@ -1,0 +1,666 @@
+/* UI for Cricket Manager */
+(function () {
+  const E = CricketEngine, D = CricketData, S = CricketStore;
+  const $ = s => document.querySelector(s), view = $('#view');
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const f1 = (x, d) => x == null || !isFinite(x) ? '-' : x.toFixed(d == null ? 2 : d);
+  S.load();
+  let timer = null;
+
+  /* ---------- teams ---------- */
+  const CATS = { MEN: "Men's international", WOMEN: "Women's international", FRANCHISE: 'Franchise leagues', CLUB: 'Club cricket' };
+  const CATFMT = { MEN: ['T20', 'ODI', 'TEST', 'CLUB'], WOMEN: ['T20', 'ODI', 'TEST4'], FRANCHISE: ['T20'], CLUB: ['CLUB', 'TEST4', 'T20'] };
+  let BASE = null;
+  const baseTeams = () => BASE || (BASE = CricketData2.buildAll());
+  function allTeams() {
+    const c = S.get().custom;
+    const list = baseTeams().map(t => { const extra = c.players.filter(p => p.nation === t.id); return extra.length ? Object.assign({}, t, { players: t.players.concat(extra) }) : t; });
+    Object.values(c.nations).forEach(x => list.push({ id: x.id, name: x.name, color: x.color, custom: true, cat: x.cat || 'CLUB', group: 'My teams', women: x.cat === 'WOMEN', players: c.players.filter(p => p.nation === x.id) }));
+    return list;
+  }
+  function nations() { const o = {}; allTeams().forEach(t => o[t.id] = t); return o; }
+  function teamList() {
+    const l = allTeams();
+    return l.concat([
+      { id: 'DREAM', name: "Dream XI (all men's internationals)", color: '#a855f7', cat: 'MEN', group: 'Dream teams', players: l.filter(t => t.cat === 'MEN').flatMap(t => t.players) },
+      { id: 'DREAM_W', name: "Dream XI (all women's internationals)", color: '#a855f7', cat: 'WOMEN', women: true, group: 'Dream teams', players: l.filter(t => t.cat === 'WOMEN').flatMap(t => t.players) }]);
+  }
+  const teamOptions = (cat, sel, only) => {
+    const g = {}; teamList().filter(t => t.cat === cat && (!only || only(t))).forEach(t => (g[t.group] = g[t.group] || []).push(t));
+    return Object.entries(g).map(([k, v]) => `<optgroup label="${esc(k)}">${v.map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</optgroup>`).join('');
+  };
+  const catOptions = sel => Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('');
+  const teamById = id => teamList().find(t => t.id === id);
+  const teamLite = t => ({ id: t.id, name: t.name, color: t.color });
+  const ctlPrefs = () => { const st = S.get(); st.prefs = st.prefs || {}; st.prefs.control = Object.assign({ bat: false, bowl: false, field: false }, st.prefs.control); return st.prefs.control; };
+  const ctlActive = () => { const c = ctlPrefs(); return c.bat || c.bowl || c.field ? Object.assign({}, c) : null; };
+  const rating = p => p.role === 'BWL' ? p.bowl : p.role === 'AR' ? Math.round((p.bat + p.bowl) / 2) : p.bat;
+  const typeName = { f: 'Fast', m: 'Medium', s: 'Spin', '': '' };
+  function savedXI(team, fmt) {
+    const ids = S.get().xi[team.id + ':' + fmt]; if (!ids) return [];
+    return ids.map(id => team.players.find(p => p.id === id)).filter(Boolean);
+  }
+  function saveXI(team, fmt, xi) { S.get().xi[team.id + ':' + fmt] = xi.map(p => p.id); S.save(); }
+  function aiXI(team, fmt) { return E.autoPickXI(team.players, fmt); }
+  /* every format key that exists or has records (includes custom-overs formats like X15) */
+  function fmtKeys() {
+    const ks = new Set(Object.keys(E.FORMATS).filter(k => !/^X\d+$/.test(k))), add = C => Object.values(C.players || {}).forEach(p => Object.keys(p.f).forEach(k => ks.add(k)));
+    add(S.get()); S.get().tournaments.forEach(add); return [...ks];
+  }
+  const fmtOpts = (sel, list) => (list || Object.keys(E.FORMATS)).map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${k === 'CUSTOM' ? 'Custom overs…' : E.FORMATS[k].name}</option>`).join('');
+
+  /* ---------- router ---------- */
+  const pages = { home, play, arcade, tournaments, players, records, manage };
+  function route() {
+    clearInterval(timer); timer = null;
+    const p = (location.hash || '#home').slice(1).split('/')[0];
+    document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.p === p));
+    (pages[p] || home)();
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', route);
+
+  /* ---------- home ---------- */
+  function home() {
+    const st = S.get();
+    view.innerHTML = `<h1>Welcome to Cricket Manager</h1>
+    <p class="mut">Two games in one: run the whole team, or step into one player's boots. Both use the same players, rules and records.</p>
+    <div class="grid g2">
+      <div class="card"><h2>🏟 Game 1: Team Manager</h2>
+        <p>Pick the XI and batting order, call the toss and run the whole match ball by ball. Choose to simulate everything, or take manual control of batting, bowling and fielding.</p>
+        <ul class="small"><li><b>Play Match</b>: any category (men's, women's, franchise, club) and format, including custom overs.</li>
+        <li><b>Tournaments</b>: leagues, World Cups, knockouts and series, each with its own records.</li></ul>
+        <div class="row"><a href="#play"><button class="pri">Play a match</button></a><a href="#tournaments"><button>Tournaments</button></a></div></div>
+      <div class="card"><h2>🏏 Game 2: Play as a Player</h2>
+        <p>Choose one player and play his innings and his overs yourself, with a behind-the-batter view, animated characters, timing-based batting, aimed bowling and slow-motion replays. The rest of the match is simulated.</p>
+        <ul class="small"><li>Time your shot as the ring closes; aim and release your deliveries.</li><li>Works in every format including Tests.</li></ul>
+        <div class="row"><a href="#arcade"><button class="pri">Play as a player</button></a></div></div>
+    </div>
+    <div class="grid g2">
+      <div class="card"><h2>Shared records &amp; data</h2>
+        <p><b>Records</b>: every ball in either game updates career stats, team records and scorecards, saved in your browser. <b>Players</b>: click a player for records per format and tournament. <b>Teams &amp; Data</b>: add any other team or player.</p>
+        <p class="mut">${Object.keys(st.players).length} players have stats · ${st.matches.length} matches saved.</p>
+        <div class="row"><a href="#players"><button>Players</button></a><a href="#records"><button>Records</button></a><a href="#manage"><button>Teams &amp; Data</button></a></div></div>
+      <div class="card"><h2>Rules enforced</h2><table class="small">
+        <tr><th class="l">Format</th><th>Overs</th><th>Max/bowler</th><th>Powerplay</th></tr>
+        <tr><td>T10 (leagues only)</td><td>10</td><td>2</td><td>3 overs</td></tr>
+        <tr><td>T20</td><td>20</td><td>4</td><td>6 overs</td></tr>
+        <tr><td>ODI</td><td>50</td><td>10</td><td>10 overs</td></tr>
+        <tr><td>Club</td><td>30</td><td>6</td><td>none</td></tr>
+        <tr><td>Test</td><td>5 days x 90</td><td>no limit</td><td>-</td></tr></table>
+        <ul class="small"><li>XI must be exactly 11 with a wicket-keeper and enough bowlers to cover the overs.</li>
+        <li>6 legal balls per over; wides and no-balls add a run and are re-bowled; free hit after a no-ball (limited overs); a bowler cannot bowl consecutive overs.</li>
+        <li>Dismissals: bowled, caught, lbw, stumped, run out. Free hit: only run out.</li>
+        <li>Tied limited-overs matches go to a Super Over (then boundary count).</li>
+        <li>Test: 2 innings each, follow-on at 200+ lead, declarations, new ball, day stumps, draws and ties. Time can be lost to weather.</li></ul></div>
+    </div>`;
+  }
+
+  /* ---------- XI picker ---------- */
+  function picker(el, o) {
+    // o: {team, fmt, title, startLabel, onStart}
+    const st = { ids: savedXI(o.team, o.fmt).map(p => p.id), cap: null, role: 'ALL', q: '' };
+    function xi() { return st.ids.map(id => o.team.players.find(p => p.id === id)).filter(Boolean); }
+    function draw() {
+      const sel = xi(), errs = E.validateXI(sel, o.fmt);
+      if (!st.cap || !st.ids.includes(st.cap)) st.cap = st.ids[0] || null;
+      const pool = o.team.players.filter(p => (st.role === 'ALL' || p.role === st.role) && p.name.toLowerCase().includes(st.q.toLowerCase()))
+        .sort((a, b) => rating(b) - rating(a));
+      el.innerHTML = `<div class="grid g2">
+        <div class="card"><h2>Squad: ${esc(o.team.name)} <span class="mut small">(${o.team.players.length})</span></h2>
+          <div class="row"><input id="pq" placeholder="Search" value="${esc(st.q)}">
+            <select id="pr">${['ALL', 'BAT', 'WK', 'AR', 'BWL'].map(r => `<option ${r === st.role ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
+          <div class="list" style="margin-top:8px">${pool.map(p => `<div class="prow ${st.ids.includes(p.id) ? 'sel' : ''}" data-add="${p.id}" style="cursor:pointer">
+            <span class="nm">${esc(p.name)}${o.team.id === 'DREAM' ? ' <span class="mut small">' + esc(p.nation) + '</span>' : ''}</span><span class="tag ${p.role}">${p.role}</span>
+            <span class="rt">Bat ${p.bat} · Bowl ${p.bowl}${p.type ? ' ' + typeName[p.type] : ''}</span></div>`).join('')}</div></div>
+        <div class="card"><h2>${esc(o.title)} <span class="mut small">${sel.length}/11</span></h2>
+          <div class="list">${sel.map((p, i) => `<div class="prow"><span style="width:20px" class="mut">${i + 1}</span>
+            <span class="nm">${esc(p.name)}${st.cap === p.id ? ' <b class="ok">(C)</b>' : ''}${p.role === 'WK' ? ' †' : ''}</span><span class="tag ${p.role}">${p.role}</span>
+            <button class="sm" data-up="${i}">▲</button><button class="sm" data-dn="${i}">▼</button><button class="sm" data-cap="${p.id}">C</button><button class="sm dng" data-rm="${p.id}">✕</button></div>`).join('') || '<div class="prow mut">Click players on the left to add them. Order = batting order.</div>'}</div>
+          ${errs.map(e => `<div class="err">⚠ ${esc(e)}</div>`).join('')}${!errs.length ? '<div class="ok">✔ XI is valid for ' + E.FORMATS[o.fmt].name + '</div>' : ''}
+          <div class="row" style="margin-top:10px"><button id="auto">Auto-pick best XI</button><button id="clr">Clear</button>
+            <button class="pri" id="go" ${errs.length ? 'disabled' : ''}>${esc(o.startLabel || 'Start match')}</button></div>
+          <h3>Who controls your team in the match?</h3><div class="small mut">Untick = the simulation plays that part automatically.</div>
+          <div class="row" style="margin-top:4px">${[['bat', 'Batting: choose shot intent every ball'], ['bowl', 'Bowling: choose bowler each over + delivery every ball'], ['field', 'Fielding: choose field setting each over']].map(([k, t]) => `<label style="color:var(--txt)"><input type="checkbox" data-ctl="${k}" ${ctlPrefs()[k] ? 'checked' : ''}> ${t}</label>`).join('')}</div></div></div>`;
+      el.querySelectorAll('[data-ctl]').forEach(c => c.onchange = () => { ctlPrefs()[c.dataset.ctl] = c.checked; S.save(); });
+      el.querySelector('#pq').oninput = e => { st.q = e.target.value; const pos = e.target.selectionStart; draw(); const i = el.querySelector('#pq'); i.focus(); i.setSelectionRange(pos, pos); };
+      el.querySelector('#pr').onchange = e => { st.role = e.target.value; draw(); };
+      el.querySelector('#auto').onclick = () => { st.ids = aiXI(o.team, o.fmt).map(p => p.id); draw(); };
+      el.querySelector('#clr').onclick = () => { st.ids = []; draw(); };
+      el.querySelector('#go').onclick = () => { const x = xi(); saveXI(o.team, o.fmt, x); o.onStart(x, o.team.players.find(p => p.id === st.cap) || x[0]); };
+      el.querySelectorAll('[data-add]').forEach(d => d.onclick = () => { const id = d.dataset.add; if (!st.ids.includes(id) && st.ids.length < 11) { st.ids.push(id); draw(); } });
+      el.querySelectorAll('[data-rm]').forEach(d => d.onclick = () => { st.ids = st.ids.filter(i => i !== d.dataset.rm); draw(); });
+      el.querySelectorAll('[data-cap]').forEach(d => d.onclick = () => { st.cap = d.dataset.cap; draw(); });
+      el.querySelectorAll('[data-up]').forEach(d => d.onclick = () => { const i = +d.dataset.up; if (i > 0) { [st.ids[i - 1], st.ids[i]] = [st.ids[i], st.ids[i - 1]]; draw(); } });
+      el.querySelectorAll('[data-dn]').forEach(d => d.onclick = () => { const i = +d.dataset.dn; if (i < st.ids.length - 1) { [st.ids[i + 1], st.ids[i]] = [st.ids[i], st.ids[i + 1]]; draw(); } });
+    }
+    draw();
+  }
+
+
+  /* ---------- play as one player (behind-the-batter view) ---------- */
+  /* known left-handed batters (everyone else is shown right-handed: the data has no batting-hand field) */
+  const LEFTIES = new Set(['rishabh pant', 'yashasvi jaiswal', 'ravindra jadeja', 'travis head', 'david warner', 'usman khawaja', 'quinton de kock', 'ben stokes', 'sam curran', 'shakib al hasan', 'sai sudharsan', 'tilak varma', 'shivam dube', 'axar patel', 'ishan kishan', 'alex carey', 'ben duckett', 'fakhar zaman', 'nicholas pooran', 'david miller', 'rachin ravindra', 'mitchell santner', 'tamim iqbal', 'kuldeep yadav', 'shaheen afridi', 'rahul tripathi', 'devdutt padikkal', 'nitish rana', 'shreyas iyer']);
+  const isLeft = p => LEFTIES.has(String(p.name || '').toLowerCase());
+  const AS = { ov: 15, cat: 'MEN', fmt: 'T20', pitch: 'balanced', me: 'IND', opp: 'AUS', pid: null };
+  function arcade() {
+    const inCat = teamList().filter(t => t.cat === AS.cat);
+    if (!inCat.some(t => t.id === AS.me)) AS.me = inCat[0].id;
+    if (!inCat.some(t => t.id === AS.opp) || AS.opp === AS.me) AS.opp = (inCat.find(t => t.id !== AS.me) || inCat[0]).id;
+    const fl = CATFMT[AS.cat].concat('CUSTOM'); if (fl.indexOf(AS.fmt) < 0) AS.fmt = fl[0];
+    const me = teamById(AS.me), pls = me.players.slice().sort((a, b) => rating(b) - rating(a)); if (!pls.some(p => p.id === AS.pid)) AS.pid = pls[0].id;
+    view.innerHTML = `<h1>Play as a player</h1><div class="card"><p class="mut">Pick one player and play his innings and his overs yourself, from a behind-the-batter view with animated characters. Time your shots to score, aim and release your deliveries to take wickets. Every other ball is simulated.</p>
+      <div class="row"><div><label>Category</label><select id="ac">${catOptions(AS.cat)}</select></div>
+      <div><label>Format</label><select id="af">${fmtOpts(AS.fmt, fl)}</select></div>
+      ${AS.fmt === 'CUSTOM' ? `<div><label>Overs (2-50)</label><input id="aov" type="number" min="2" max="50" value="${AS.ov}" style="width:80px"></div>` : ''}
+      <div><label>Pitch</label><select id="ap">${Object.entries(E.PITCHES).map(([k, v]) => `<option value="${k}" ${k === AS.pitch ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div><label>Your team</label><select id="am">${teamOptions(AS.cat, AS.me)}</select></div>
+      <div><label>Opponent</label><select id="ao">${teamOptions(AS.cat, AS.opp)}</select></div>
+      <div><label>Your player</label><select id="apl">${pls.map(p => `<option value="${p.id}" ${p.id === AS.pid ? 'selected' : ''}>${esc(p.name)} (${p.role} ${p.bat}/${p.bowl})</option>`).join('')}</select></div>
+      <button class="pri" id="ago">Start</button></div><div id="aerr" class="err"></div>
+      <p class="small mut">Controls: batting: arrow keys or slider set the direction, 1-4 choose Defend/Push/Drive/Loft, Space (or tap) swings. Bowling: choose the delivery, aim the marker, Space to run in, Space again to release in the green zone.</p></div>`;
+    const re = () => { AS.cat = $('#ac').value; AS.fmt = $('#af').value; if ($('#aov')) AS.ov = +E.customKey($('#aov').value).slice(1); AS.pitch = $('#ap').value; AS.me = $('#am').value; AS.opp = $('#ao').value; AS.pid = $('#apl').value; arcade(); };
+    ['#ac', '#af', '#ap', '#am', '#ao', '#apl'].concat($('#aov') ? ['#aov'] : []).forEach(x => $(x).onchange = re);
+    $('#ago').onclick = () => {
+      const FK = AS.fmt === 'CUSTOM' ? E.customKey(AS.ov) : AS.fmt, opp = teamById(AS.opp), focus = me.players.find(p => p.id === AS.pid);
+      let xi = aiXI(me, FK);
+      if (!xi.some(p => p.id === focus.id)) {
+        const cand = xi.slice().sort((a, b) => rating(a) - rating(b)); let ok = null;
+        for (const c of cand) { const t = xi.map(p => p === c ? focus : p); if (!E.validateXI(t, FK).length) { ok = t; break; } }
+        if (!ok) return $('#aerr').textContent = 'Could not fit this player into a valid XI for this format.';
+        xi = ok;
+      }
+      xi.sort((a, b) => (b.bat - (b.role === 'BWL' ? 30 : 0)) - (a.bat - (a.role === 'BWL' ? 30 : 0)));
+      const oxi = aiXI(opp, FK);
+      const m = new E.Match({ format: FK, teamA: teamLite(me), teamB: teamLite(opp), xiA: xi, xiB: oxi, capA: xi[0], capB: oxi[0], pitch: AS.pitch, women: !!me.women, focus: { id: focus.id, bat: true, bowl: true } });
+      arcadeLive(m, { format: FK, tag: 'Player mode · ' + focus.name, back: '#arcade', teams: [me, opp] }, focus);
+    };
+  }
+  function arcadeLive(m, o, focus) {
+    const me = o.teams[0], sleep = ms => new Promise(r => setTimeout(r, ms));
+    view.innerHTML = `<h1>${esc(focus.name)} · ${esc(me.name)} v ${esc(o.teams[1].name)} · ${E.FORMATS[o.format].name}</h1>
+      <div class="grid g2"><div class="card"><div id="ar"></div></div>
+      <div><div class="card" id="bd"></div><div class="card"><h2>Ground</h2><div id="gr"></div></div><div class="card"><h2>Commentary</h2><div class="comm" id="cm"></div><div class="row" style="margin-top:8px"><button id="sk">Auto-finish match</button></div></div></div></div><div id="mx"></div>`;
+    const A = CricketArcade.create($('#ar')); window.__arc = A; const G = CricketGround.create($('#gr')); G.setSpeed(2);
+    const comm = []; let stopped = false;
+    const w = m.doToss(0, 'heads'); const d = w === 0 ? (focus.role === 'BWL' ? 'bowl' : 'bat') : m.chooseAI(1);
+    comm.push({ t: (w === 0 ? 'You won the toss and chose to ' : o.teams[1].name + ' won the toss and chose to ') + d + '.', c: 'o' }); m.start(d);
+    const snap = need => {
+      const inn = m.cur, f = m.fmt, st = inn.bat[inn.striker].p, bw = inn.bowl[inn.cur || inn.lastBowler] ? inn.bowl[inn.cur || inn.lastBowler].p : { name: '', type: 'f' };
+      let l2 = E.overStr(inn.balls) + (f.overs ? '/' + f.overs : '') + ' ov';
+      if (inn.target && !m.finished) l2 += ' · need ' + (inn.target - inn.runs) + (f.test ? '' : ' off ' + (inn.maxBalls - inn.balls));
+      const fp = (CricketGround.FIELDS[inn.field || 'balanced'] || CricketGround.FIELDS.balanced).slice();
+      return { hud: { l1: inn.runs + '/' + inn.wkts, l2, chips: inn.overBalls.slice() }, field: fp, batColor: m.teams[inn.bi].color, bowlColor: m.teams[1 - inn.bi].color, batter: { name: st.name, color: m.teams[inn.bi].color }, lh: isLeft(st), bowler: { name: bw.name, type: bw.type, color: m.teams[1 - inn.bi].color } };
+    };
+    const paint = () => {
+      const inn = m.cur, t = m.teams[inn.bi], sb = inn.bat[inn.striker], pb = inn.bat[focus.id] || null, fb = inn.bowl[focus.id] || null;
+      $('#bd').innerHTML = `<div class="sb"><div><div class="sub">${esc(t.name)} · Innings ${inn.index + 1}</div><div class="big">${inn.runs}/${inn.wkts} <span class="sub" style="font-size:16px">(${E.overStr(inn.balls)}${m.fmt.overs ? '/' + m.fmt.overs : ''} ov)</span></div></div>
+        <div style="text-align:right" class="small">${inn.target ? 'Target ' + inn.target : ''}<br>${esc(focus.name)}: ${m.cur.bi === 0 && pb ? pb.runs + ' (' + pb.balls + ')' : ''} ${fb ? ' · bowling ' + E.overStr(fb.balls) + '-' + fb.maidens + '-' + fb.runs + '-' + fb.wkts : ''}</div></div>`;
+      $('#cm').innerHTML = comm.slice(-40).reverse().map(c => `<div class="${c.c}">${esc(c.t)}</div>`).join('');
+    };
+    const push = ev => { if (!ev) return; if (ev.kind === 'ball') comm.push({ t: ev.over + ' ' + ev.text, c: ev.wicket ? 'w' : ev.boundary ? 'b' : '' }); if (ev.overEnd) comm.push({ t: ev.overSummary, c: 'o' }); if (ev.inningsEnd) comm.push({ t: 'Innings ended: ' + ev.inningsEnd, c: 'o' }); };
+    $('#sk').onclick = () => { stopped = true; A.destroy(); let g = 0; while (!m.finished && g++ < 200000) push(m.step({ auto: true })); finish(m, o); };
+    (async () => {
+      let guard = 0;
+      while (!m.finished && !stopped && $('#ar') && guard++ < 100000) {
+        let need = m.focusNeed();
+        if (!need) {
+          A.idle(snap()); A.note('Simulating…');
+          let g = 0; while (!m.finished && g++ < 5000) { push(m.step({ auto: true })); need = m.focusNeed(); if (need) break; }
+          G.setState(m); paint(); if (m.finished) break; A.note(''); await sleep(350); if (stopped || !$('#ar')) return;
+        }
+        if (!need) continue;
+        G.setState(m); paint(); A.note('');
+        const hudO = snap(need); let ev;
+        if (need.type === 'bat') {
+          const inp = await A.bat(need, hudO); if (stopped || m.finished || !$('#ar')) return;
+          A.setTq(inp.tq); ev = m.step({ shot: inp.shot, tq: inp.tq }); ev.dir = inp.dir;
+          comm.push({ t: inp.swung ? CricketArcade.timingName(inp.tq) + ' · ' + CricketArcade.region(inp.dir) : 'Left the ball', c: 'o' });
+        } else {
+          const inp = await A.bowl(need, hudO); if (stopped || m.finished || !$('#ar')) return;
+          ev = m.step({ delivery: inp.delivery, acc: inp.acc });
+          comm.push({ t: 'Accuracy ' + Math.round(inp.acc * 100) + '%', c: 'o' });
+        }
+        const done = A.result(ev); push(ev); G.play(isLeft(ev.batterP || need.batter) ? Object.assign({}, ev, { dir: typeof ev.dir === 'number' ? -ev.dir : undefined }) : ev, () => G.setState(m)); paint();
+        await done; if (stopped || !$('#ar')) return;
+        if (ev.wicket || ev.boundary) { await A.offerReplay(); if (stopped || !$('#ar')) return; }
+        if (m.finished) break;
+      }
+      if (stopped || !$('#ar')) return;
+      A.idle(); paint(); setTimeout(() => finish(m, o), 600);
+    })();
+  }
+
+  /* ---------- play page ---------- */
+  const PS = { ov: 15, cat: 'MEN', fmt: 'T20', pitch: 'balanced', me: 'IND', opp: 'AUS' };
+  function play() {
+    const inCat = teamList().filter(t => t.cat === PS.cat);
+    if (!inCat.some(t => t.id === PS.me)) PS.me = inCat[0].id;
+    if (!inCat.some(t => t.id === PS.opp) || PS.opp === PS.me) PS.opp = (inCat.find(t => t.id !== PS.me) || inCat[0]).id;
+    if (PS.fmt !== 'CUSTOM' && CATFMT[PS.cat].indexOf(PS.fmt) < 0) PS.fmt = CATFMT[PS.cat][0];
+    view.innerHTML = `<h1>Play a match</h1><div class="card"><div class="row">
+      <div><label>Category</label><select id="ct">${catOptions(PS.cat)}</select></div>
+      <div><label>Format</label><select id="fm">${fmtOpts(PS.fmt, CATFMT[PS.cat].concat('CUSTOM'))}</select></div>
+      ${PS.fmt === 'CUSTOM' ? `<div><label>Overs per side (2-50)</label><input id="ov" type="number" min="2" max="50" value="${PS.ov}" style="width:80px"></div>` : ''}
+      <div><label>Pitch</label><select id="pt">${Object.entries(E.PITCHES).map(([k, v]) => `<option value="${k}" ${k === PS.pitch ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div><label>Your team</label><select id="me">${teamOptions(PS.cat, PS.me)}</select></div>
+      <div><label>Opponent</label><select id="op">${teamOptions(PS.cat, PS.opp)}</select></div>
+      <span class="mut small">T10 is available in Tournaments. Custom overs works for any limited-overs game (not Tests).</span></div></div><div id="pk"></div>`;
+    const re = () => { PS.cat = $('#ct').value; PS.fmt = $('#fm').value; if ($('#ov')) PS.ov = +E.customKey($('#ov').value).slice(1); PS.pitch = $('#pt').value; PS.me = $('#me').value; PS.opp = $('#op').value; play(); };
+    ['#ct', '#fm', '#pt', '#me', '#op'].concat($('#ov') ? ['#ov'] : []).forEach(s => $(s).onchange = re);
+    const FK = PS.fmt === 'CUSTOM' ? E.customKey(PS.ov) : PS.fmt;
+    const me = teamById(PS.me), opp = teamById(PS.opp);
+    if (me.id === opp.id) { $('#pk').innerHTML = '<div class="card err">Choose two different teams.</div>'; return; }
+    if (me.players.length < 11 || opp.players.length < 11) { $('#pk').innerHTML = '<div class="card err">Both teams need at least 11 players (add players in Teams &amp; Data).</div>'; return; }
+    picker($('#pk'), { team: me, fmt: FK, title: 'Your XI (batting order)', onStart: (xi, cap) => {
+      const oxi = aiXI(opp, FK);
+      openMatch({ format: FK, pitch: PS.pitch, women: !!me.women, teams: [me, opp], xis: [xi, oxi], caps: [cap, oxi[0]], tag: 'Friendly', back: '#play' });
+    } });
+  }
+
+  /* ---------- live match ---------- */
+  function openMatch(o) {
+    const m = new E.Match({ format: o.format, teamA: teamLite(o.teams[0]), teamB: teamLite(o.teams[1]), xiA: o.xis[0], xiB: o.xis[1], capA: o.caps[0], capB: o.caps[1], pitch: o.pitch, control: ctlActive(), women: !!o.women });
+    const me = o.teams[0];
+    view.innerHTML = `<h1>${esc(me.name)} v ${esc(o.teams[1].name)} · ${E.FORMATS[o.format].name}</h1>
+      <div class="card" id="toss"><h2>Toss</h2><p>Pitch: <b>${E.PITCHES[o.pitch]}</b>. Call the coin toss:</p>
+      <div class="row"><button class="pri" data-c="heads">Heads</button><button class="pri" data-c="tails">Tails</button></div></div><div id="mx"></div>`;
+    view.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
+      const w = m.doToss(0, b.dataset.c);
+      if (w === 0) {
+        $('#toss').innerHTML = `<h2>Toss</h2><p>It landed <b>${m.tossFlip}</b>. You won the toss! Choose:</p><div class="row"><button class="pri" data-d="bat">Bat first</button><button class="pri" data-d="bowl">Bowl first</button></div>`;
+        view.querySelectorAll('[data-d]').forEach(x => x.onclick = () => begin(x.dataset.d));
+      } else { const d = m.chooseAI(1); $('#toss').innerHTML = `<h2>Toss</h2><p>It landed <b>${m.tossFlip}</b>. ${esc(o.teams[1].name)} won the toss and chose to <b>${d}</b>.</p><button class="pri" id="cont">Continue</button>`; $('#cont').onclick = () => begin(d); }
+    });
+    function begin(d) { m.start(d); $('#toss').remove(); live(m, o); }
+  }
+
+  function live(m, o) {
+    const mx = $('#mx'); let speed = 900, auto = false, comm = [];
+    const T = o.tournament && S.tournament(o.tournament), catName = T ? T.name : 'Career', scope = T ? T.id : 'ALL';
+    const careerOf = p => { const a = S.statsFor(p.id, m.format, scope); return a ? `${a.runs} runs, avg ${f1(a.avg, 1)}${a.w ? ', ' + a.w + ' wkts' : ''}` : 'debut'; };
+    mx.innerHTML = `<div class="card" id="board"></div>
+      <div class="card"><div class="sb"><h2 style="margin:0">Ground view</h2><label style="margin:0"><input type="checkbox" id="gv" checked> Show ground</label></div><div id="gr" style="margin-top:8px"></div></div>
+      <div class="card"><div class="row" id="ctl"></div><div id="act"></div></div>
+      <div class="grid g2"><div class="card"><h2>Batting</h2><div id="bt"></div></div><div class="card"><h2>Commentary</h2><div class="comm" id="cm"></div></div></div>`;
+    $('#ctl').innerHTML = `<button id="b1">Sim ball</button><button id="b2">Sim over</button><button class="pri" id="ba">▶ Auto</button><button id="bp">⏸ Pause</button>
+      <select id="sp"><option value="1800">Slow</option><option value="900" selected>Normal</option><option value="220">Fast</option></select>
+      <button id="bi">Auto-finish innings</button><button id="bm">Auto-finish match</button>`;
+    const G = CricketGround.create($('#gr')); let animating = 0, showG = true, aSpeed = 2;
+    $('#gv').onchange = e => { showG = e.target.checked; $('#gr').style.display = showG ? '' : 'none'; };
+    function paint() {
+      const inn = m.cur, t = m.teams[inn.bi], tb = m.teams[1 - inn.bi], f = m.fmt;
+      const ov = E.overStr(inn.balls), st = inn.bat[inn.striker], ns = inn.bat[inn.non];
+      let info = '';
+      if (inn.target && !m.finished) {
+        const need = inn.target - inn.runs;
+        if (f.test) info = `Target ${inn.target} · need ${need} · ${(m.ballsLeftTest() / 6) | 0} overs left in match`;
+        else { const bl = inn.maxBalls - inn.balls; info = `Target ${inn.target} · need ${need} off ${bl} balls · RRR ${f1(need / Math.max(1, bl) * 6)}`; }
+      } else if (f.test) { const lead = m.teamTotal(inn.bi) - m.teamTotal(1 - inn.bi); info = inn.index === 0 ? '' : (lead >= 0 ? 'Lead by ' + lead : 'Trail by ' + -lead); }
+      const crr = inn.balls ? inn.runs / inn.balls * 6 : 0;
+      const bw = inn.bowl[inn.cur || inn.lastBowler];
+      $('#board').innerHTML = `<div class="sb"><div><div class="sub">${esc(t.name)} ${inn.superOver ? '· SUPER OVER' : inn.label ? '· ' + inn.label : ''} · Innings ${inn.index + 1}</div>
+        <div class="big">${inn.runs}/${inn.wkts} <span class="sub" style="font-size:16px">(${ov}${f.overs ? '/' + f.overs : ''} ov)</span></div></div>
+        <div style="text-align:right"><div class="sub">CRR ${f1(crr)} · Extras ${inn.extras.w + inn.extras.nb + inn.extras.b + inn.extras.lb}${inn.freeHit ? ' · <b class="ok">FREE HIT</b>' : ''}${inn.field ? ' · Field: ' + E.FIELDS[inn.field].name : ''}</div>
+        <div>${esc(info)}</div>${f.test ? `<div class="sub">Day ${m.day()} · ${m.teams[0].name} ${m.teamTotal(0)} / ${m.teams[1].name} ${m.teamTotal(1)}</div>` : ''}
+        ${f.pp && Math.floor(inn.balls / 6) < f.pp && !inn.superOver ? '<div class="ok small">Powerplay</div>' : ''}</div></div>
+        <div class="chips" style="margin-top:8px">${inn.overBalls.map(b => `<span class="chip ${b === 'W' ? 'W' : b === '4' ? 'c4' : b === '6' ? 'c6' : /w|N|b/i.test(b) ? 'x' : ''}">${esc(b)}</span>`).join('')}</div>`;
+      $('#bt').innerHTML = `<table><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th><th class="l">${esc(catName)} · ${m.format} record</th></tr>
+        ${[st, ns].map((b, i) => `<tr><td>${esc(b.p.name)}${i === 0 ? ' *' : ''}</td><td>${b.runs}</td><td>${b.balls}</td><td>${b.f4}</td><td>${b.s6}</td><td>${b.balls ? f1(b.runs / b.balls * 100, 0) : '-'}</td><td class="l mut small">${careerOf(b.p)}</td></tr>`).join('')}</table>
+        ${bw ? `<div class="sub" style="margin-top:8px">Bowler: <b>${esc(bw.p.name)}</b> ${E.overStr(bw.balls)}-${bw.maidens}-${bw.runs}-${bw.wkts} <span class="small">(${esc(catName)} ${m.format}: ${careerOf(bw.p)})</span></div>` : ''}
+        <div class="sub small" style="margin-top:6px">Next in: ${inn.order.slice(inn.next, inn.next + 3).map(p => esc(p.name)).join(', ') || '-'}</div>`;
+      $('#cm').innerHTML = comm.slice(-60).reverse().map(c => `<div class="${c.c}">${esc(c.t)}</div>`).join('');
+      if (!animating) G.setState(m);
+      renderAct();
+      const dis = m.finished;
+      ['b1', 'b2', 'ba', 'bi', 'bm'].forEach(i => $('#' + i).disabled = dis);
+    }
+    function push(ev) {
+      if (!ev) return;
+      if (ev.kind === 'ball') comm.push({ t: ev.over + ' ' + ev.text, c: ev.wicket ? 'w' : ev.boundary ? 'b' : '' });
+      if (ev.overEnd) comm.push({ t: ev.overSummary, c: 'o' });
+      if (ev.inningsEnd) comm.push({ t: 'Innings ended: ' + ev.inningsEnd, c: 'o' });
+      if (ev.stumps) { comm.push({ t: ev.stumps, c: 'o' }); stop(); }
+    }
+    function stop() { auto = false; clearInterval(timer); timer = null; }
+    function renderAct() {
+      const box = $('#act'); if (!box) return;
+      const pend = m.finished ? null : m.pendingInput(), inn = m.cur;
+      if (!pend) { box.innerHTML = m.control && !m.finished ? '<div class="mut small" style="margin-top:8px">Your team is playing automatically this ball.</div>' : ''; return; }
+      const FN = E.FIELDS, DN = E.DELIVERIES, SN = E.SHOTS;
+      if (pend.type === 'over') {
+        box.innerHTML = `<h3>Over ${pend.over}: your call as captain</h3>
+          ${pend.bowl ? `<table><tr><th class="l">Pick bowler</th><th>Type</th><th>O</th><th>R</th><th>W</th><th>Rating</th><th></th></tr>${pend.options.map(o => `<tr class="${o.ok ? '' : 'mut'}"><td class="l"><label style="color:inherit;margin:0"><input type="radio" name="bw" value="${o.p.id}" ${o.ok ? '' : 'disabled'}> ${esc(o.p.name)}</label></td><td>${typeName[o.p.type]}</td><td>${o.ov}</td><td>${o.runs}</td><td>${o.wkts}</td><td>${o.p.bowl}</td><td class="l small">${o.ok ? '' : esc(o.why)}</td></tr>`).join('')}</table>` : '<div class="mut small">Bowler chosen automatically.</div>'}
+          ${pend.field ? `<h3>Field setting</h3><div class="row">${Object.keys(FN).map(k => `<label style="color:${pend.fields.indexOf(k) >= 0 ? 'var(--txt)' : 'var(--mut)'}"><input type="radio" name="fl" value="${k}" ${k === 'balanced' ? 'checked' : ''} ${pend.fields.indexOf(k) >= 0 ? '' : 'disabled'}> ${FN[k].name}</label>`).join('')}</div>${pend.pp ? '<div class="small mut">Powerplay: only two fielders outside the circle, so only Attacking or Balanced.</div>' : ''}` : ''}
+          <div class="row" style="margin-top:8px"><button class="pri" id="ov-ok">Confirm over</button><span id="ov-err" class="err"></span></div>`;
+        $('#ov-ok').onclick = () => {
+          const bw = box.querySelector('[name=bw]:checked'), fl = box.querySelector('[name=fl]:checked');
+          if (pend.bowl && !bw) return $('#ov-err').textContent = 'Choose a bowler.';
+          const err = m.setOver({ bowlerId: bw ? bw.value : null, field: fl ? fl.value : null });
+          if (err) return $('#ov-err').textContent = err;
+          comm.push({ t: 'Over ' + pend.over + ': ' + (inn.bowl[inn.cur].p.name) + ' to bowl, ' + FN[inn.field].name + ' field.', c: 'o' }); paint();
+        };
+      } else if (pend.type === 'delivery') {
+        const bp = inn.bowl[inn.cur].p;
+        box.innerHTML = `<h3>${esc(bp.name)} to bowl: choose the delivery <span class="mut small">(${FN[inn.field].name} field${!m.fmt.test ? ' · short balls this over: ' + pend.bouncers + '/2' : ''})</span></h3>
+          <div class="row">${pend.options.map(k => `<button data-d="${k}" ${k === 'bouncer' && !m.fmt.test && pend.bouncers >= 2 ? 'disabled title="Max 2 short balls per over"' : ''}>${DN[k].name}</button>`).join('')}<button id="ao">Auto rest of over</button></div>`;
+        box.querySelectorAll('[data-d]').forEach(b => b.onclick = () => ball({ delivery: b.dataset.d }));
+        $('#ao').onclick = () => $('#b2').onclick();
+      } else if (pend.type === 'shot') {
+        const st = inn.bat[inn.striker];
+        box.innerHTML = `<h3>${esc(st.p.name)} (${st.runs} off ${st.balls}): choose your shot intent <span class="mut small">(field: ${FN[inn.field || 'balanced'].name})</span></h3>
+          <div class="row">${Object.keys(SN).map(k => `<button data-s="${k}" ${k === 'big' ? 'class="pri"' : ''}>${SN[k].name}</button>`).join('')}<button id="ao">Auto rest of over</button></div>
+          <div class="small mut">Defend = safe but slow. Rotate = singles and twos. Attack = boundaries with some risk. Big hit = maximum risk and reward.</div>`;
+        box.querySelectorAll('[data-s]').forEach(b => b.onclick = () => ball({ shot: b.dataset.s }));
+        $('#ao').onclick = () => $('#b2').onclick();
+      }
+    }
+    function afterStep() { paint(); if (m.finished) { stop(); setTimeout(() => finish(m, o), animating ? 2200 : 400); } }
+    function ball(ctl) { const idx = m.cur.index; const ev = m.step(ctl || { auto: true }); if (ev && ev.kind === 'need') { stop(); paint(); return; } push(ev); if (showG && ev && ev.kind === 'ball') { const tok = ++animating; G.setSpeed(aSpeed); G.play(ev, () => { if (tok === animating) { animating = 0; G.setState(m); } }); } if (m.cur.index !== idx && !m.finished) { comm.push({ t: '— Innings break —', c: 'o' }); if (m.fmt.test === false) stop(); } afterStep(); }
+    $('#b1').onclick = () => { stop(); ball(); };
+    $('#b2').onclick = () => { stop(); animating = 0; G.skip(); if (m.finished) return; const idx = m.cur.index; let g = 0; while (!m.finished && g++ < 40) { const e = m.step({ auto: true }); push(e); if (e.overEnd || m.cur.index !== idx) break; } afterStep(); };
+    $('#bi').onclick = () => { stop(); animating = 0; G.skip(); const idx = m.cur.index; let g = 0; while (!m.finished && m.cur.index === idx && g++ < 20000) push(m.step({ auto: true })); afterStep(); };
+    $('#bm').onclick = () => { stop(); animating = 0; G.skip(); let g = 0; while (!m.finished && g++ < 200000) push(m.step({ auto: true })); afterStep(); };
+    $('#sp').onchange = e => { speed = +e.target.value; aSpeed = speed >= 1800 ? 1 : speed >= 900 ? 2 : 8; if (auto) { stop(); start(); } };
+    function start() { auto = true; clearInterval(timer); timer = setInterval(() => { if (m.finished || !auto) return stop(); if (m.pendingInput()) { stop(); paint(); return; } ball({ auto: true }); }, speed); }
+    $('#ba').onclick = start; $('#bp').onclick = stop;
+    comm.push({ t: m.log[0], c: 'o' }); paint();
+  }
+
+  function cardHTML(card) {
+    return card.map((c, i) => `<h3>${esc(c.team)} ${c.so ? '(Super Over)' : c.label ? '(' + esc(c.label) + ')' : ''} ${c.runs}/${c.wkts}${c.declared ? ' dec' : ''} (${E.overStr(c.balls)} ov)</h3>
+      <table><tr><th>Batter</th><th class="l">Dismissal</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr>
+      ${c.bat.map(b => `<tr><td>${esc(b.n)}</td><td class="l mut">${esc(b.o)}</td><td><b>${b.r}</b></td><td>${b.b}</td><td>${b.f}</td><td>${b.s}</td><td>${b.b ? f1(b.r / b.b * 100, 1) : '-'}</td></tr>`).join('')}
+      <tr><td>Extras</td><td class="l mut">w ${c.extras.w}, nb ${c.extras.nb}, b ${c.extras.b}, lb ${c.extras.lb}</td><td><b>${c.extras.w + c.extras.nb + c.extras.b + c.extras.lb}</b></td><td colspan="4"></td></tr></table>
+      ${c.dnb.length ? `<div class="small mut">Did not bat: ${c.dnb.map(esc).join(', ')}</div>` : ''}
+      <div class="small mut">Fall of wickets: ${c.fow.map(w => `${w.n}-${w.runs} (${esc(w.name)}, ${w.over})`).join(', ') || '-'}</div>
+      <table style="margin-top:6px"><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Econ</th></tr>
+      ${c.bowl.map(b => `<tr><td>${esc(b.n)}</td><td>${E.overStr(b.b)}</td><td>${b.m}</td><td>${b.r}</td><td><b>${b.w}</b></td><td>${b.b ? f1(b.r / (b.b / 6)) : '-'}</td></tr>`).join('')}</table>`).join('');
+  }
+
+  function finish(m, o) {
+    if (!m._saved) { m._saved = true; S.recordMatch(m, o.tag, o.tournament); if (o.onDone) o.onDone(m); }
+    const card = S.cardOf(m);
+    if (!$('#mx')) return;   // user navigated away; result is already saved
+    $('#mx').innerHTML = `<div class="banner">${esc(m.result)}</div>
+      <div class="card"><h2>Scorecard</h2>${cardHTML(card)}</div>
+      <div class="row">${o.after ? `<button class="pri" id="aft">${esc(o.after.label)}</button>` : ''}<a href="${o.back || '#home'}"><button>${o.after ? 'Leave' : 'Play another'}</button></a><a href="#records"><button>View records</button></a></div>`;
+    if (o.after) $('#aft').onclick = o.after.fn;
+  }
+
+  /* ---------- tournaments (each keeps its own records) ---------- */
+  const TT = { league: 'League (round robin + play-offs)', groups: 'World Cup style (2 groups + semi-finals + final)', knockout: 'Knockout (single elimination)', series: 'Bilateral series / Championship (2 teams)' };
+  const tfmt = (type, cat) => ['T10'].concat(CATFMT[cat]).filter(k => !(E.FORMATS[k].test && (type === 'groups' || type === 'knockout'))).concat('CUSTOM');
+  const TS = { ov: 15, name: '', cat: 'MEN', type: 'league', format: 'T20', teams: null, me: '', n: 3, career: false };
+  const stageName = s => ({ L: 'League', SF: 'Semi-final', F: 'Final', QF: 'Quarter-final' }[s] || s);
+  const tname = id => (teamById(id) || { name: id }).name;
+  function tournaments() {
+    const sub = (location.hash.split('/')[1] || '');
+    if (sub === 'new') return tourSetup();
+    const T = sub && S.tournament(sub);
+    if (T) return tourView(T);
+    tourList();
+  }
+  function tourList() {
+    const list = S.get().tournaments;
+    view.innerHTML = `<h1>Tournaments</h1><p class="mut">Create any competition (league, World Cup, knockout cup, Test championship or a bilateral series) with the teams you choose. Each tournament keeps its own player stats, team records and scorecards.</p>
+      <div class="row" style="margin-bottom:12px"><a href="#tournaments/new"><button class="pri">+ Create tournament</button></a></div>
+      ${list.map(T => `<div class="card"><div class="sb"><div><h2>${esc(T.name)}</h2><div class="mut small">${esc(CATS[T.cat || 'MEN'])} · ${esc(TT[T.type])} · ${E.FORMATS[T.format].name} · ${T.teamIds.length} teams · ${T.fixtures.filter(f => f.res).length}/${T.fixtures.length} matches played</div>
+        ${T.champion ? `<div class="ok">🏆 Champion: ${esc(tname(T.champion))}</div>` : T.done ? '<div class="ok">Completed</div>' : ''}</div>
+        <div class="row"><a href="#tournaments/${T.id}"><button class="pri">Open</button></a><button data-rec="${T.id}">Records</button></div></div></div>`).reverse().join('') || '<div class="card mut">No tournaments yet.</div>'}`;
+    view.querySelectorAll('[data-rec]').forEach(b => b.onclick = () => { RC.scope = b.dataset.rec; location.hash = '#records'; });
+  }
+  function tourSetup() {
+    const teams = teamList().filter(t => t.players.length >= 11 && t.cat === TS.cat);
+    if (!TS.teams) TS.teams = teams.filter(t => t.id.indexOf('DREAM') !== 0).slice(0, 8).map(t => t.id);
+    TS.teams = TS.teams.filter(id => teams.some(t => t.id === id));
+    const fl = tfmt(TS.type, TS.cat); if (fl.indexOf(TS.format) < 0) TS.format = fl.indexOf('T20') >= 0 ? 'T20' : fl[0];
+    if (TS.me && !teams.some(t => t.id === TS.me)) TS.me = '';
+    const need = TS.type === 'series' ? 'exactly 2 teams' : TS.type === 'groups' ? 'at least 6 teams' : TS.type === 'league' ? 'at least 3 teams' : 'at least 2 teams';
+    const groups = {}; teams.forEach(t => (groups[t.group] = groups[t.group] || []).push(t));
+    view.innerHTML = `<h1>Create a tournament</h1><div class="card"><div class="row">
+      <div><label>Name</label><input id="tn" value="${esc(TS.name)}" placeholder="e.g. World Cup 2027"></div>
+      <div><label>Category</label><select id="tcat">${catOptions(TS.cat)}</select></div>
+      <div><label>Type</label><select id="tt">${Object.entries(TT).map(([k, v]) => `<option value="${k}" ${k === TS.type ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div><label>Format</label><select id="tf">${fmtOpts(TS.format, fl)}</select></div>
+      ${TS.format === 'CUSTOM' ? `<div><label>Overs per side (2-50)</label><input id="tov" type="number" min="2" max="50" value="${TS.ov}" style="width:80px"></div>` : ''}
+      ${TS.type === 'series' ? `<div><label>Matches (odd)</label><input id="tm" type="number" min="1" max="9" step="2" value="${TS.n}"></div>` : ''}
+      <div><label>You play as</label><select id="tme"><option value="">Nobody (simulate everything)</option>${teamOptions(TS.cat, TS.me, t => TS.teams.includes(t.id))}</select></div></div>
+      <h3>Teams in the tournament (${need})</h3><div class="row"><button class="sm" id="sa">Select all in category</button><button class="sm" id="sn">Clear</button>
+        ${Object.keys(groups).length > 1 ? Object.keys(groups).map((g, i) => `<button class="sm" data-grp="${i}">Only ${esc(g)}</button>`).join('') : ''}</div>
+      ${Object.entries(groups).map(([g, ts]) => `<h3 class="mut">${esc(g)}</h3><div class="row">${ts.map(t => `<label style="color:var(--txt)"><input type="checkbox" class="tc" value="${t.id}" ${TS.teams.includes(t.id) ? 'checked' : ''}> ${esc(t.name)}</label>`).join('')}</div>`).join('')}
+      <p class="mut small">Teams only play inside their category. Custom teams you add in Teams &amp; Data appear here. Test/4-day matches are available in leagues and series; draws give 1 point each.</p>
+      <label style="color:var(--txt)"><input type="checkbox" id="tcar" ${TS.career ? 'checked' : ''}> Also count these matches in the main career player/team records (off = kept only in this tournament)</label>
+      <div style="margin-top:10px"><button class="pri" id="tgo">Create tournament</button> <a href="#tournaments"><button>Cancel</button></a></div><div id="te" class="err"></div></div>`;
+    const keep = () => { TS.name = $('#tn').value; TS.type = $('#tt').value; TS.me = $('#tme').value; TS.format = $('#tf').value; if ($('#tov')) TS.ov = +E.customKey($('#tov').value).slice(1); TS.me = $('#tme').value; if ($('#tm')) TS.n = +$('#tm').value || 3; TS.career = $('#tcar').checked; TS.teams = [...document.querySelectorAll('.tc:checked')].map(x => x.value); };
+    $('#tt').onchange = () => { keep(); tourSetup(); }; $('#tcar').onchange = keep;
+    $('#tcat').onchange = () => { keep(); TS.cat = $('#tcat').value; TS.teams = null; TS.me = ''; tourSetup(); };
+    view.querySelectorAll('[data-grp]').forEach(b => b.onclick = () => { keep(); TS.teams = (Object.values(groups)[+b.dataset.grp]).map(t => t.id); tourSetup(); });
+    ['#tn', '#tme'].forEach(s => $(s).onchange = keep);
+    $('#tf').onchange = () => { keep(); tourSetup(); }; if ($('#tov')) $('#tov').onchange = keep;
+    document.querySelectorAll('.tc').forEach(c => c.onchange = keep);
+    $('#sa').onclick = () => { keep(); TS.teams = teams.filter(t => t.id.indexOf('DREAM') !== 0).map(t => t.id); tourSetup(); };
+    $('#sn').onclick = () => { keep(); TS.teams = []; tourSetup(); };
+    $('#tgo').onclick = () => {
+      keep(); const n = TS.teams.length, err = m => $('#te').textContent = m;
+      if (!TS.name.trim()) return err('Give the tournament a name.');
+      if (TS.type === 'series' && n !== 2) return err('A series needs exactly 2 teams.');
+      if (TS.type === 'groups' && n < 6) return err('World Cup style needs at least 6 teams.');
+      if (TS.type === 'league' && n < 3) return err('A league needs at least 3 teams.');
+      if (n < 2) return err('Pick at least 2 teams.');
+      if (TS.me && !TS.teams.includes(TS.me)) return err('"You play as" team must be in the tournament.');
+      const T = Object.assign(S.cont(), { id: 'T' + Date.now(), cat: TS.cat, n: TS.n, career: TS.career, name: TS.name.trim(), type: TS.type, format: TS.format === 'CUSTOM' ? E.customKey(TS.ov) : TS.format, teamIds: TS.teams.slice(), me: TS.me || null, fixtures: [], champion: null, done: false, created: Date.now(), pending: [], groups: null });
+      buildFixtures(T);
+      S.get().tournaments.push(T); S.save(); TS.name = ''; TS.teams = null; location.hash = '#tournaments/' + T.id;
+    };
+  }
+  function rr(ids, group) {
+    const arr = ids.slice(), fx = []; if (arr.length % 2) arr.push(null);
+    const n = arr.length;
+    for (let r = 0; r < n - 1; r++) { for (let i = 0; i < n / 2; i++) { const a = arr[i], b = arr[n - 1 - i]; if (a && b) fx.push({ a, b, stage: 'L', group: group || null, res: null }); } arr.splice(1, 0, arr.pop()); }
+    return fx;
+  }
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const roundName = n => n === 2 ? 'F' : n === 4 ? 'SF' : n === 8 ? 'QF' : 'R' + n;
+  function koRound(T, ids) {   // pair a round; odd teams get byes handled by caller
+    const p = []; for (let i = 0; i + 1 < ids.length; i += 2) p.push({ a: ids[i], b: ids[i + 1], stage: roundName(ids.length), res: null }); return p;
+  }
+  function buildFixtures(T) {
+    if (T.type === 'league') T.fixtures = rr(T.teamIds);
+    else if (T.type === 'groups') { const s = shuffle(T.teamIds); T.groups = { A: [], B: [] }; s.forEach((id, i) => T.groups[i % 2 ? 'B' : 'A'].push(id)); T.fixtures = rr(T.groups.A, 'A').concat(rr(T.groups.B, 'B')); }
+    else if (T.type === 'knockout') {
+      const s = shuffle(T.teamIds); let p = 1; while (p < s.length) p *= 2;
+      const byes = p - s.length; T.pending = s.slice(0, byes);
+      const rest = s.slice(byes); T.fixtures = rest.length ? koRound(T, rest).map(f => Object.assign(f, { stage: 'R' + p })) : []; if (!T.fixtures.length) advance(T);
+    } else { const [a, b] = T.teamIds; T.fixtures = []; for (let i = 0; i < (T.n || 3); i++) T.fixtures.push(i % 2 ? { a: b, b: a, stage: 'Match ' + (i + 1), res: null } : { a, b, stage: 'Match ' + (i + 1), res: null }); }
+  }
+  function standings(T, ids, group) {
+    const t = {};
+    ids.forEach(id => t[id] = { id, p: 0, w: 0, l: 0, d: 0, pts: 0, rf: 0, bf: 0, ra: 0, ba: 0 });
+    T.fixtures.filter(f => f.stage === 'L' && f.res && (!group || f.group === group)).forEach(f => {
+      const r = f.res, A = t[f.a], B = t[f.b]; A.p++; B.p++;
+      if (r.winner === f.a) { A.w++; A.pts += 2; B.l++; } else if (r.winner === f.b) { B.w++; B.pts += 2; A.l++; } else { A.d++; B.d++; A.pts++; B.pts++; }
+      A.rf += r.a.runs; A.bf += r.a.balls; A.ra += r.b.runs; A.ba += r.b.balls; B.rf += r.b.runs; B.bf += r.b.balls; B.ra += r.a.runs; B.ba += r.a.balls;
+    });
+    Object.values(t).forEach(x => x.nrr = (x.bf ? x.rf / (x.bf / 6) : 0) - (x.ba ? x.ra / (x.ba / 6) : 0));
+    return Object.values(t).sort((a, b) => b.pts - a.pts || b.w - a.w || b.nrr - a.nrr);
+  }
+  function advance(T) {
+    const fx = T.fixtures, done = s => fx.filter(f => f.stage === s);
+    if (fx.some(f => !f.res)) return;
+    const win = f => f.res.winner || f.a;
+    if (T.type === 'series') {
+      const w = {}; fx.forEach(f => { if (f.res.winner) w[f.res.winner] = (w[f.res.winner] || 0) + 1; });
+      const [a, b] = T.teamIds, wa = w[a] || 0, wb = w[b] || 0;
+      T.champion = wa === wb ? null : wa > wb ? a : b; T.done = true; T.summary = tname(a) + ' ' + wa + ' - ' + wb + ' ' + tname(b); return;
+    }
+    if (T.type === 'knockout') {
+      const last = fx.length ? fx[fx.length - 1].stage : null;
+      const lastRound = fx.filter(f => f.stage === last);
+      const winners = (last && fx.length ? lastRound.map(win) : []).concat(T.pending || []); T.pending = [];
+      if (winners.length === 1) { T.champion = winners[0]; T.done = true; return; }
+      const next = koRound(T, winners); next.forEach(f => f.stage = roundName(winners.length)); fx.push(...next); return;
+    }
+    // league / groups: play-offs
+    if (done('F').length) { T.champion = win(done('F')[0]); T.done = true; return; }
+    if (done('SF').length === 2) { const [a, b] = done('SF'); fx.push({ a: win(a), b: win(b), stage: 'F', res: null }); return; }
+    if (T.type === 'league') {
+      const tb = standings(T, T.teamIds).map(x => x.id);
+      if (tb.length >= 4) fx.push({ a: tb[0], b: tb[3], stage: 'SF', res: null }, { a: tb[1], b: tb[2], stage: 'SF', res: null });
+      else fx.push({ a: tb[0], b: tb[1], stage: 'F', res: null });
+    } else {
+      const A = standings(T, T.groups.A, 'A').map(x => x.id), B = standings(T, T.groups.B, 'B').map(x => x.id);
+      fx.push({ a: A[0], b: B[1], stage: 'SF', res: null }, { a: B[0], b: A[1], stage: 'SF', res: null });
+    }
+  }
+  function tourView(T) {
+    const next = T.fixtures.find(f => !f.res), mine = next && T.me && (next.a === T.me || next.b === T.me);
+    const test = E.FORMATS[T.format].test;
+    const table = (title, ids, group) => `<div class="card"><h2>${title}</h2><table><tr><th>#</th><th class="l">Team</th><th>P</th><th>W</th><th>L</th>${test ? '<th>D</th>' : '<th>NRR</th>'}<th>Pts</th></tr>
+      ${standings(T, ids, group).map((x, i) => `<tr class="${x.id === T.me ? 'me' : ''}"><td>${i + 1}</td><td class="l">${esc(tname(x.id))}</td><td>${x.p}</td><td>${x.w}</td><td>${x.l}</td>${test ? '<td>' + x.d + '</td>' : '<td>' + (x.nrr >= 0 ? '+' : '') + f1(x.nrr) + '</td>'}<td><b>${x.pts}</b></td></tr>`).join('')}</table></div>`;
+    const tables = T.type === 'league' ? table('Points table', T.teamIds) : T.type === 'groups' ? table('Group A', T.groups.A, 'A') + table('Group B', T.groups.B, 'B') : '';
+    view.innerHTML = `<h1>${esc(T.name)} <span class="tag">${E.FORMATS[T.format].name}</span></h1><div class="mut small">${esc(TT[T.type])} · Records of this tournament are stored separately${T.career ? ' (also counted in career records)' : ''}.</div>
+      ${T.done ? `<div class="banner">${T.champion ? '🏆 ' + esc(tname(T.champion)) + (T.type === 'series' ? ' win the series (' + esc(T.summary) + ')' : ' are the champions!') : 'Series drawn (' + esc(T.summary) + ')'}</div>` : ''}
+      <div class="card"><div class="row">${next ? `<span>Next: <b>${esc(tname(next.a))} v ${esc(tname(next.b))}</b> <span class="tag">${esc(stageName(next.stage))}${next.group ? ' · Group ' + next.group : ''}</span></span>
+        <button class="pri" id="ln">${mine ? 'Play my match' : 'Sim this match'}</button>${T.me ? '<button id="lme">Sim to my next match</button>' : ''}<button id="lall">Sim all remaining</button>` : ''}
+        <button id="lrec">Records</button><a href="#tournaments"><button>All tournaments</button></a><button class="dng" id="ldel">Delete</button></div></div>
+      <div class="grid g2"><div>${tables || '<div class="card"><h2>Format</h2><div class="mut">' + esc(TT[T.type]) + '</div></div>'}</div>
+      <div class="card"><h2>Fixtures &amp; results</h2><div class="list" style="max-height:460px">${T.fixtures.map(f => `<div class="prow ${T.me && (f.a === T.me || f.b === T.me) ? 'hl' : ''}"><span class="tag">${esc(stageName(f.stage))}${f.group ? ' ' + f.group : ''}</span><span class="nm">${esc(tname(f.a))} v ${esc(tname(f.b))}</span><span class="small ${f.res ? '' : 'mut'}">${f.res ? esc(f.res.text) : 'pending'}</span></div>`).join('')}</div></div></div>`;
+    $('#lrec').onclick = () => { RC.scope = T.id; location.hash = '#records'; };
+    $('#ldel').onclick = () => { if (confirm('Delete this tournament and its records?')) { S.get().tournaments = S.get().tournaments.filter(x => x.id !== T.id); S.save(); location.hash = '#tournaments'; } };
+    if (!next) return;
+    const simOne = f => { simFixture(T, f); advance(T); S.save(); };
+    $('#ln').onclick = () => mine ? playMine(T, next) : (simOne(next), tourView(T));
+    if (T.me) $('#lme').onclick = () => { let g = 0; while (g++ < 800) { const n = T.fixtures.find(f => !f.res); if (!n || n.a === T.me || n.b === T.me) break; simOne(n); } tourView(T); };
+    $('#lall').onclick = () => { let g = 0; while (g++ < 800) { const n = T.fixtures.find(f => !f.res); if (!n) break; simOne(n); } tourView(T); };
+  }
+  function sideOf(m, idx) {
+    const inns = m.innings.filter(x => !x.superOver && x.bi === idx);
+    if (m.fmt.test) return { runs: inns.reduce((s, i) => s + i.runs, 0), balls: inns.reduce((s, i) => s + i.balls, 0) };
+    const q = m.fmt.overs * 6, inn = inns[0]; return { runs: inn.runs, balls: inn.wkts >= 10 ? q : inn.balls };
+  }
+  function runMatchAuto(T, f) {
+    const A = teamById(f.a), B = teamById(f.b), fmt = T.format;
+    const xiFor = t => { const s = savedXI(t, fmt); return t.id === T.me && s.length === 11 && !E.validateXI(s, fmt).length ? s : aiXI(t, fmt); };
+    const m = new E.Match({ format: fmt, teamA: teamLite(A), teamB: teamLite(B), xiA: xiFor(A), xiB: xiFor(B), pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], women: !!A.women });
+    m.doToss(0, Math.random() < 0.5 ? 'heads' : 'tails'); m.start(m.chooseAI(m.tossWinner)); m.playAll(); return m;
+  }
+  function simFixture(T, f) {
+    const m = runMatchAuto(T, f); S.recordMatch(m, T.name + ' · ' + stageName(f.stage), T.id);
+    const w = m.winner == null ? null : [f.a, f.b][m.winner];
+    f.res = { winner: w, text: (w ? tname(w) + ' won' : m.result.indexOf('drawn') >= 0 ? 'Drawn' : 'Tied') + ' · ' + m.result, a: sideOf(m, 0), b: sideOf(m, 1) }; S.save();
+  }
+  function playMine(T, f) {
+    const meT = teamById(T.me), oppId = f.a === T.me ? f.b : f.a, opp = teamById(oppId), meFirst = f.a === T.me;
+    view.innerHTML = `<h1>${esc(meT.name)} v ${esc(opp.name)} <span class="tag">${esc(stageName(f.stage))}</span></h1><div id="pk"></div>`;
+    picker($('#pk'), { team: meT, fmt: T.format, title: 'Your XI', onStart: (xi, cap) => {
+      const oxi = aiXI(opp, T.format);
+      openMatch({ format: T.format, women: !!meT.women, pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], teams: [meT, opp], xis: [xi, oxi], caps: [cap, oxi[0]], tag: T.name + ' · ' + stageName(f.stage), tournament: T.id, back: '#tournaments/' + T.id,
+        onDone: m => {
+          const ids = [T.me, oppId], w = m.winner == null ? null : ids[m.winner], me = sideOf(m, 0), op = sideOf(m, 1);
+          f.res = { winner: w, text: (w ? tname(w) + ' won' : m.result.indexOf('drawn') >= 0 ? 'Drawn' : 'Tied') + ' · ' + m.result, a: meFirst ? me : op, b: meFirst ? op : me };
+          advance(T); S.save();
+        }, after: { label: 'Back to tournament', fn: () => { location.hash = '#tournaments/' + T.id; route(); } } });
+    } });
+  }
+
+  /* ---------- players ---------- */
+  const PL = { cat: 'ALL', scope: 'ALL', fmt: 'ALL', nation: 'ALL', role: 'ALL', q: '', sort: 'rating' };
+  function players() {
+    const ns = allTeams().filter(t => PL.cat === 'ALL' || t.cat === PL.cat), agg = {}; S.aggregate(PL.fmt, PL.scope).forEach(a => agg[a.id] = a);
+    if (PL.nation !== 'ALL' && !ns.some(t => t.id === PL.nation)) PL.nation = 'ALL';
+    const seen = new Set();
+    let list = ns.filter(t => PL.nation === 'ALL' || t.id === PL.nation).flatMap(n => n.players).filter(p => !seen.has(p.id) && seen.add(p.id)).filter(p => (PL.role === 'ALL' || p.role === PL.role) && p.name.toLowerCase().includes(PL.q.toLowerCase()));
+    list.sort((a, b) => PL.sort === 'name' ? a.name.localeCompare(b.name) : rating(b) - rating(a));
+    view.innerHTML = `<h1>Players &amp; records</h1><div id="prof"></div><div class="card"><div class="row">
+      <input id="q" placeholder="Search" value="${esc(PL.q)}">
+      <select id="pc"><option value="ALL">All categories</option>${catOptions(PL.cat)}</select>
+      <select id="n"><option value="ALL">All teams</option>${ns.map(n => `<option value="${n.id}" ${n.id === PL.nation ? 'selected' : ''}>${esc(n.name)}</option>`).join('')}</select>
+      <select id="r">${['ALL', 'BAT', 'WK', 'AR', 'BWL'].map(r => `<option ${r === PL.role ? 'selected' : ''}>${r}</option>`).join('')}</select>
+      <select id="f"><option value="ALL">All formats</option>${fmtKeys().map(k => `<option value="${k}" ${k === PL.fmt ? 'selected' : ''}>${E.FORMATS[k].name}</option>`).join('')}</select>
+      ${scopeSelect(PL.scope, 'sc')}<span class="mut small">Stats come from matches played in this game.</span></div></div>
+      <div class="card"><table><tr><th>Player</th><th>Nat</th><th>Role</th><th>Bat</th><th>Bowl</th><th>M</th><th>Runs</th><th>Avg</th><th>SR</th><th>HS</th><th>100/50</th><th>Wkts</th><th>BBI</th><th>Econ</th><th>Ct</th></tr>
+      ${list.slice(0, 300).map(p => { const a = agg[p.id] || {}; return `<tr><td><a href="#players" data-pid="${p.id}">${esc(p.name)}</a></td><td>${esc(p.nation)}</td><td><span class="tag ${p.role}">${p.role}</span></td><td>${p.bat}</td><td>${p.bowl}${p.type ? ' ' + p.type : ''}</td>
+        <td>${a.m || 0}</td><td>${a.runs || 0}</td><td>${f1(a.avg)}</td><td>${f1(a.sr, 1)}</td><td>${a.inn ? a.hs + (a.hsNo ? '*' : '') : '-'}</td><td>${a.hun || 0}/${a.fif || 0}</td><td>${a.w || 0}</td><td>${a.w ? a.bbW + '/' + a.bbR : '-'}</td><td>${f1(a.econ)}</td><td>${(a.c || 0) + (a.st || 0)}</td></tr>`; }).join('')}</table></div>`;
+    const bind = (id, k) => $(id).onchange = e => { PL[k] = e.target.value; players(); };
+    view.querySelectorAll('[data-pid]').forEach(a => a.onclick = e => { e.preventDefault(); profile(allTeams().flatMap(n => n.players).find(p => p.id === a.dataset.pid)); });
+    bind('#pc', 'cat'); bind('#n', 'nation'); bind('#r', 'role'); bind('#f', 'fmt'); bind('#sc', 'scope');
+    $('#q').oninput = e => { PL.q = e.target.value; const p = e.target.selectionStart; players(); const i = $('#q'); i.focus(); i.setSelectionRange(p, p); };
+  }
+
+  function profile(p) {
+    const cats = S.categories(p.id);
+    $('#prof').innerHTML = `<div class="card"><div class="sb"><h2>${esc(p.name)} <span class="tag ${p.role}">${p.role}</span> <span class="mut small">${esc(p.nation)} · Bat ${p.bat} · Bowl ${p.bowl}${p.type ? ' ' + typeName[p.type] : ''}</span></h2><button class="sm" id="pclose">Close</button></div>
+      <p class="mut small">Records by category: your main career (friendly matches) and each tournament are kept separately.</p>
+      <table><tr><th class="l">Category</th><th>M</th><th>Inn</th><th>Runs</th><th>HS</th><th>Avg</th><th>SR</th><th>100/50</th><th>Wkts</th><th>BBI</th><th>Bowl avg</th><th>Econ</th><th>5W</th><th>Ct/St</th></tr>
+      ${cats.map(c => { const a = c.a; return `<tr><td class="l">${esc(c.label)}</td><td>${a.m}</td><td>${a.inn}</td><td>${a.runs}</td><td>${a.inn ? a.hs + (a.hsNo ? '*' : '') : '-'}</td><td>${f1(a.avg)}</td><td>${f1(a.sr, 1)}</td><td>${a.hun}/${a.fif}</td><td>${a.w}</td><td>${a.w ? a.bbW + '/' + a.bbR : '-'}</td><td>${f1(a.bavg)}</td><td>${f1(a.econ)}</td><td>${a.five}</td><td>${a.c}/${a.st}</td></tr>`; }).join('') || '<tr><td class="l mut" colspan="14">No matches played yet.</td></tr>'}</table></div>`;
+    $('#pclose').onclick = () => $('#prof').innerHTML = '';
+    $('#prof').scrollIntoView();
+  }
+
+  /* ---------- records ---------- */
+  const RC = { fmt: 'ALL', scope: 'ALL' };
+  function scopeSelect(cur, id) { return `<select id="${id}"><option value="ALL">Main career records (friendlies)</option>${S.get().tournaments.map(t => `<option value="${t.id}" ${t.id === cur ? 'selected' : ''}>🏆 ${esc(t.name)}</option>`).join('')}</select>`; }
+  function records() {
+    if (RC.scope !== 'ALL' && !S.tournament(RC.scope)) RC.scope = 'ALL';
+    const agg = S.aggregate(RC.fmt, RC.scope), st = S.containerOf(RC.scope);
+    const top = (arr, key, n, filt, dir) => arr.filter(filt || (a => true)).sort((a, b) => dir === 'asc' ? a[key] - b[key] : b[key] - a[key]).slice(0, n || 8);
+    const board = (title, rows, cols) => `<div class="card"><h2>${title}</h2><table><tr><th>Player</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr>
+      ${rows.map(r => `<tr><td>${esc(r.name)} <span class="mut small">${esc(r.nation)}</span></td>${cols.map(c => `<td>${c[1](r)}</td>`).join('')}</tr>`).join('') || '<tr><td class="mut">No data yet</td></tr>'}</table></div>`;
+    const tm = []; Object.keys(st.teams).forEach(id => { const t = st.teams[id]; Object.keys(t.f).forEach(f => { if (RC.fmt === 'ALL' || f === RC.fmt) { const r = t.f[f]; let x = tm.find(y => y.id === id); if (!x) tm.push(x = { id, name: t.name, p: 0, w: 0, l: 0, t: 0, d: 0, hi: 0, lo: null }); x.p += r.p; x.w += r.w; x.l += r.l; x.t += r.t; x.d += r.d; x.hi = Math.max(x.hi, r.hi); if (r.lo != null && (x.lo == null || r.lo < x.lo)) x.lo = r.lo; } }); });
+    tm.sort((a, b) => b.w - a.w);
+    view.innerHTML = `<h1>Records</h1><div class="row" style="margin-bottom:8px"><label style="margin:0">Competition</label>${scopeSelect(RC.scope, 'rsc')}</div><div class="tabs">${['ALL'].concat(fmtKeys()).map(f => `<button class="${f === RC.fmt ? 'on' : ''}" data-f="${f}">${f === 'ALL' ? 'All formats' : E.FORMATS[f].name}</button>`).join('')}</div>
+      <div class="grid g2">
+      ${board('Most runs', top(agg, 'runs', 8, a => a.runs > 0), [['Inn', r => r.inn], ['Runs', r => '<b>' + r.runs + '</b>'], ['Avg', r => f1(r.avg)], ['SR', r => f1(r.sr, 1)]])}
+      ${board('Highest scores', top(agg, 'hs', 8, a => a.hs > 0), [['HS', r => '<b>' + r.hs + (r.hsNo ? '*' : '') + '</b>']])}
+      ${board('Most wickets', top(agg, 'w', 8, a => a.w > 0), [['Inn', r => r.bi], ['Wkts', r => '<b>' + r.w + '</b>'], ['Avg', r => f1(r.bavg)], ['Econ', r => f1(r.econ)]])}
+      ${board('Best bowling (innings)', agg.filter(a => a.bbW > 0).sort((a, b) => b.bbW - a.bbW || a.bbR - b.bbR).slice(0, 8), [['BBI', r => '<b>' + r.bbW + '/' + r.bbR + '</b>']])}
+      ${board('Best batting average (min 5 inn)', top(agg, 'avg', 8, a => a.inn >= 5 && a.avg != null), [['Avg', r => '<b>' + f1(r.avg) + '</b>'], ['Runs', r => r.runs]])}
+      ${board('Best strike rate (min 100 balls)', top(agg, 'sr', 8, a => a.balls >= 100), [['SR', r => '<b>' + f1(r.sr, 1) + '</b>'], ['Runs', r => r.runs]])}
+      ${board('Most sixes', top(agg, 's6', 8, a => a.s6 > 0), [['6s', r => '<b>' + r.s6 + '</b>'], ['4s', r => r.f4]])}
+      ${board('Most centuries / fifties', agg.filter(a => a.hun + a.fif > 0).sort((a, b) => b.hun - a.hun || b.fif - a.fif).slice(0, 8), [['100s', r => '<b>' + r.hun + '</b>'], ['50s', r => r.fif]])}
+      ${board('Best economy (min 60 balls)', top(agg, 'econ', 8, a => a.bb >= 60 && a.econ != null, 'asc'), [['Econ', r => '<b>' + f1(r.econ) + '</b>'], ['Wkts', r => r.w]])}
+      ${board('Most dismissals/catches', top(agg.map(a => Object.assign({}, a, { fld: a.c + a.st + a.ro })), 'fld', 8, a => a.fld > 0), [['Ct', r => r.c], ['St', r => r.st], ['RO', r => r.ro]])}
+      </div>
+      <div class="card"><h2>Team records</h2><table><tr><th>Team</th><th>P</th><th>W</th><th>L</th><th>T</th><th>D</th><th>Highest</th><th>Lowest (all out)</th></tr>
+      ${tm.map(t => `<tr><td>${esc(t.name)}</td><td>${t.p}</td><td>${t.w}</td><td>${t.l}</td><td>${t.t}</td><td>${t.d}</td><td>${t.hi}</td><td>${t.lo == null ? '-' : t.lo}</td></tr>`).join('') || '<tr><td class="mut">No matches yet</td></tr>'}</table></div>
+      <h2>Match history</h2>${st.matches.filter(m => RC.fmt === 'ALL' || m.format === RC.fmt).slice(0, 40).map(m => `<details><summary><span class="tag">${m.format}</span> <b>${esc(m.teams[0])} v ${esc(m.teams[1])}</b> · ${esc(m.result)} ${m.tag ? '<span class="tag">' + esc(m.tag) + '</span>' : ''} <span class="mut small">${new Date(m.date).toLocaleString()}</span></summary><div>${cardHTML(m.card)}</div></details>`).join('') || '<div class="mut">Play a match to see scorecards here.</div>'}`;
+    view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { RC.fmt = b.dataset.f; records(); });
+    $('#rsc').onchange = e => { RC.scope = e.target.value; records(); };
+  }
+
+  /* ---------- manage ---------- */
+  function manage() {
+    const st = S.get(), ns = Object.values(nations());
+    view.innerHTML = `<h1>Teams &amp; data</h1><div class="grid g2">
+      <div class="card"><h2>Add a team or nation</h2><div class="row"><div><label>Name</label><input id="nn" placeholder="e.g. Nepal"></div><div><label>Code (3-4 letters)</label><input id="nc" size="5" maxlength="4" placeholder="NEP"></div><div><label>Category</label><select id="ncat">${catOptions('CLUB')}</select></div><div><label>Colour</label><input id="ncol" type="color" value="#3b82f6"></div><button class="pri" id="na">Add nation</button></div><div id="ne" class="err"></div>
+        <p class="mut small">A team needs at least 11 players (with a keeper and 5 bowlers) before it can play.</p></div>
+      <div class="card"><h2>Add a player</h2><div class="row"><div><label>Nation</label><select id="pn">${Object.entries(CATS).map(([k, v]) => `<optgroup label="${esc(v)}">${ns.filter(n => n.cat === k).map(n => `<option value="${n.id}">${esc(n.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+        <div><label>Name</label><input id="pname"></div><div><label>Role</label><select id="pro"><option>BAT</option><option>WK</option><option>AR</option><option>BWL</option></select></div>
+        <div><label>Bat (0-100)</label><input id="pb" type="number" value="60" min="0" max="100"></div><div><label>Bowl (0-100)</label><input id="pbo" type="number" value="0" min="0" max="100"></div>
+        <div><label>Bowling type</label><select id="pty"><option value="">None</option><option value="f">Fast</option><option value="m">Medium</option><option value="s">Spin</option></select></div><button class="pri" id="pa">Add player</button></div><div id="pe" class="err"></div></div></div>
+      <div class="card"><h2>Custom players</h2>${st.custom.players.map(p => `<div class="prow"><span class="nm">${esc(p.name)} <span class="mut small">${esc(p.nation)} · ${p.role} · ${p.bat}/${p.bowl}</span></span><button class="sm dng" data-dp="${p.id}">Delete</button></div>`).join('') || '<div class="mut">None yet.</div>'}
+        <h3>Custom nations</h3>${Object.values(st.custom.nations).map(n => `<div class="prow"><span class="nm">${esc(n.name)} (${esc(n.id)})</span><button class="sm dng" data-dn="${n.id}">Delete</button></div>`).join('') || '<div class="mut">None yet.</div>'}</div>
+      <div class="card"><h2>Save data</h2><div class="row"><button id="ex">Export JSON</button><button id="im">Import JSON</button><button class="dng" id="rs">Reset ALL data</button></div><textarea id="ta" style="width:100%;height:80px;margin-top:8px;background:#0c1711;color:var(--txt);border:1px solid var(--line)" placeholder="Export/import text appears here"></textarea></div>`;
+    $('#na').onclick = () => {
+      const name = $('#nn').value.trim(), id = $('#nc').value.trim().toUpperCase();
+      if (!name || !id) return $('#ne').textContent = 'Enter a name and code.';
+      if (nations()[id] || id === 'DREAM') return $('#ne').textContent = 'That code is already used.';
+      st.custom.nations[id] = { id, name, color: $('#ncol').value, cat: $('#ncat').value }; S.save(); manage();
+    };
+    $('#pa').onclick = () => {
+      const name = $('#pname').value.trim(); if (!name) return $('#pe').textContent = 'Enter a name.';
+      const role = $('#pro').value, type = $('#pty').value, bowl = +$('#pbo').value || 0;
+      if ((role === 'BWL' || role === 'AR' || bowl >= 45) && !type) return $('#pe').textContent = 'Choose a bowling type for bowlers.';
+      const nat = $('#pn').value, id = 'C_' + nat + '_' + Date.now();
+      st.custom.players.push({ id, name, nation: nat, role, bat: Math.min(100, +$('#pb').value || 0), bowl, type }); S.save(); manage();
+    };
+    view.querySelectorAll('[data-dp]').forEach(b => b.onclick = () => { st.custom.players = st.custom.players.filter(p => p.id !== b.dataset.dp); S.save(); manage(); });
+    view.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { delete st.custom.nations[b.dataset.dn]; st.custom.players = st.custom.players.filter(p => p.nation !== b.dataset.dn); S.save(); manage(); });
+    $('#ex').onclick = () => $('#ta').value = S.exportJSON();
+    $('#im').onclick = () => { try { S.importJSON($('#ta').value); manage(); } catch (e) { alert('Invalid JSON'); } };
+    $('#rs').onclick = () => { if (confirm('Delete all stats, matches, leagues and custom teams?')) { S.reset(); manage(); } };
+  }
+
+  route();
+})();

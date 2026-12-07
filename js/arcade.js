@@ -296,7 +296,7 @@
       let T;
       if (caught) T = Tf + 2.4; else if (boundary) T = tA + 1.6; else T = Math.max(tR, 0.45 + 1.2 * runs) + 1.3;
       T = Math.min(T, 6.8);
-      const tSig = ev.wicket ? (ro ? tR + 0.3 : Tf + 0.5) : ev.boundary ? Tf * 0.8 : null;
+      const tSig = ev.wicket ? (ro ? null : Tf + 0.5) : ev.boundary ? Tf * 0.8 : null;
       S.cam = { tc, t0: tc + 0.28, T: T - 0.28, A, E, Tf, hmax: po.hmax, caught, boundary, runs, ro, out: !!ev.wicket, ch, P0, Pt, tA, tP, tT, tR, thr, fl, tSig, six: ev.boundary === 6 };
     }
     function camState(C, u) {
@@ -401,6 +401,54 @@
     }
 
 
+        /* ---------- third umpire: TV signal, check screen and the red / green lights ---------- */
+    function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+    function reviewPanel(t) {
+      const R = S.review; if (!R) return; const u = t - R.t0; if (u < 0 || u > R.T) return;
+      const x = 28, y = 100, w = W - 56, h = 262, phase = u < 0.6 ? 0 : u < R.T - 1.3 ? 1 : 2, p = clamp((u - 0.6) / (R.T - 1.9), 0, 1);
+      ctx.save(); ctx.globalAlpha = clamp(u / 0.2, 0, 1) * clamp((R.T - u) / 0.25, 0, 1);
+      roundRect(x, y, w, h, 14); ctx.fillStyle = 'rgba(5,10,20,.93)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#38bdf8'; ctx.stroke();
+      ctx.fillStyle = '#e5e7eb'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'left'; ctx.fillText('THIRD UMPIRE', x + 16, y + 28);
+      ctx.fillStyle = Math.floor(u * 2) % 2 ? '#ef4444' : '#7f1d1d'; ctx.beginPath(); ctx.arc(x + 136, y + 23, 5, 0, 7); ctx.fill(); ctx.fillStyle = '#94a3b8'; ctx.font = '11px system-ui'; ctx.fillText('TV REPLAY', x + 146, y + 27);
+      /* the two lights: red = out, green = not out */
+      const lit = phase === 2, lx = x + w - 84, ly = y + 24;
+      [['#ef4444', 'OUT', true], ['#22c55e', 'NOT OUT', false]].forEach((l, i) => { const on = lit && l[2] === R.out, cx = lx + i * 44; if (on) { const gl = ctx.createRadialGradient(cx, ly, 3, cx, ly, 30); gl.addColorStop(0, l[0]); gl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gl; ctx.fillRect(cx - 32, ly - 32, 64, 64); } ctx.beginPath(); ctx.arc(cx, ly, 11, 0, 7); ctx.fillStyle = on ? l[0] : 'rgba(255,255,255,.08)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = on ? '#fff' : '#334155'; ctx.stroke(); });
+      /* the replay picture */
+      const gx = x + 16, gy = y + 46, gw = w - 32, gh = 150; ctx.fillStyle = '#0f2a1c'; ctx.fillRect(gx, gy, gw, gh); ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 1; for (let i = 1; i < 6; i++) { ctx.beginPath(); ctx.moveTo(gx, gy + i * gh / 6); ctx.lineTo(gx + gw, gy + i * gh / 6); ctx.stroke(); }
+      const cx0 = gx + gw / 2, line = gy + gh * 0.55;
+      const crease = () => { ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(gx + 20, line); ctx.lineTo(gx + gw - 20, line); ctx.stroke(); ctx.fillStyle = '#f5f0dc'; [-1, 0, 1].forEach(i => ctx.fillRect(cx0 + i * 9 - 2, line + 4, 4, 26)); };
+      const frame = Math.round(lerp(18, 47, clamp(p * 1.1, 0, 1)));
+      if (R.kind === 'ro' || R.kind === 'st') {
+        crease();
+        const reach = lerp(-70, R.kind === 'ro' ? 26 : 22, ease(p));           // the bat / foot slides towards the line but stays short of it (out)
+        const bx = cx0 - 60 + (R.kind === 'st' ? 20 : 0);
+        if (R.kind === 'ro') { ctx.fillStyle = '#d3b383'; ctx.fillRect(bx - 4, line - 8 - reach + 40 - 40, 8, 40); ctx.fillStyle = '#1e3a8a'; ctx.beginPath(); ctx.arc(bx, line - 14 - reach + 0, 9, 0, 7); ctx.fill(); }
+        else { ctx.fillStyle = '#e5e7eb'; ctx.beginPath(); ctx.ellipse(bx, line - 6 - reach * 0.4, 16, 6, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#d97706'; ctx.beginPath(); ctx.arc(cx0 + 4, line + 6 - (1 - ease(p)) * 4, 8, 0, 7); ctx.fill(); }
+        if (R.kind === 'ro') { const bt = clamp((p - 0.15) / 0.5, 0, 1); ctx.fillStyle = '#e11d48'; ctx.beginPath(); ctx.arc(lerp(cx0 + 90, cx0, bt), lerp(gy + 18, line + 14, bt), 5, 0, 7); ctx.fill(); }
+        if (p > 0.72) { ctx.fillStyle = '#facc15'; [-1, 1].forEach(s2 => { ctx.beginPath(); ctx.arc(cx0 + s2 * (7 + (p - 0.72) * 70), line + 2 - Math.sin((p - 0.72) * 9) * 14, 3, 0, 7); ctx.fill(); }); }
+        ctx.fillStyle = '#94a3b8'; ctx.font = '11px system-ui'; ctx.fillText(R.kind === 'ro' ? 'Bat short of the crease line at the moment the bails come off' : 'Foot raised behind the line when the bails are removed', gx + 10, gy + gh - 8);
+      } else if (R.kind === 'lbw') {
+        ctx.strokeStyle = '#bda26a'; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(gx + 20, gy + gh - 28); ctx.lineTo(gx + gw - 20, gy + gh - 28); ctx.stroke();
+        const sx = gx + gw - 46, top = gy + gh - 28 - 60; ctx.fillStyle = '#f5f0dc'; [-1, 0, 1].forEach(i => ctx.fillRect(sx + i * 8 - 1.5, top, 3, 60));
+        ctx.fillStyle = 'rgba(34,197,94,.22)'; ctx.fillRect(sx - 14, top - 4, 28, 64);
+        const bp = clamp(p * 1.15, 0, 1), px0 = gx + 30, bounceX = gx + gw * 0.55, hitY = gy + gh - 28 - 28;
+        ctx.setLineDash([5, 4]); ctx.strokeStyle = '#fb7185'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px0, gy + 24); ctx.quadraticCurveTo((px0 + bounceX) / 2, gy + 30, bounceX, gy + gh - 28); ctx.quadraticCurveTo((bounceX + sx) / 2, gy + gh - 70, sx, hitY); ctx.stroke(); ctx.setLineDash([]);
+        const bx2 = lerp(px0, sx, bp), by2 = bp < 0.6 ? lerp(gy + 24, gy + gh - 28, Math.pow(bp / 0.6, 1.6)) : lerp(gy + gh - 28, hitY, (bp - 0.6) / 0.4) - Math.sin((bp - 0.6) / 0.4 * Math.PI) * 14;
+        ctx.fillStyle = '#e11d48'; ctx.beginPath(); ctx.arc(bx2, by2, 6, 0, 7); ctx.fill();
+        [['PITCHING', 'in line', 0.45], ['IMPACT', 'in line', 0.75], ['WICKETS', 'hitting', 0.95]].forEach((c, i) => { const on = p >= c[2]; ctx.fillStyle = on ? '#22c55e' : '#334155'; ctx.font = 'bold 11px system-ui'; ctx.fillText((on ? '✔ ' : '· ') + c[0] + ' ' + c[1], gx + 10, gy + 18 + i * 15); });
+      } else { crease(); }
+      /* caption and verdict */
+      ctx.textAlign = 'center';
+      if (phase === 0) { ctx.fillStyle = '#e5e7eb'; ctx.font = 'bold 18px system-ui'; ctx.fillText('Referred to the third umpire', x + w / 2, y + 232); }
+      else if (phase === 1) { ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 18px system-ui'; ctx.fillText('CHECKING' + '.'.repeat(1 + Math.floor(u * 3) % 3), x + w / 2, y + 226); ctx.fillStyle = '#94a3b8'; ctx.font = '11px system-ui'; ctx.fillText('Frame ' + frame + ' / 47 · slow-motion', x + w / 2, y + 246); ctx.fillStyle = '#334155'; ctx.fillRect(x + 40, y + 252, w - 80, 4); ctx.fillStyle = '#38bdf8'; ctx.fillRect(x + 40, y + 252, (w - 80) * p, 4); }
+      else { ctx.fillStyle = R.out ? '#ef4444' : '#22c55e'; ctx.font = 'bold 34px system-ui'; ctx.fillText(R.out ? 'OUT' : 'NOT OUT', x + w / 2, y + 236); }
+      ctx.restore();
+    }
+    function freeHitTag(t) {
+      if (!S.freeHit || S.react || !(S.mode === 'bat' || S.mode === 'bowl' || S.mode === 'bowlwait' || S.mode === 'batwait')) return;
+      const pulse = 0.75 + 0.25 * Math.sin(t * 7); ctx.save(); ctx.globalAlpha = pulse; roundRect(W / 2 - 62, 82, 124, 30, 15); ctx.fillStyle = '#f97316'; ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = 'bold 16px system-ui'; ctx.textAlign = 'center'; ctx.fillText('FREE HIT', W / 2, 103); ctx.restore();
+    }
+
     /* ---------- 3D scene description (drawn by js/arcade3d.js when WebGL is available) ---------- */
     function batPose3(t, role) {
       const sgn = S.lh ? -1 : 1, psi = clamp(S.dir, -80, 80) * Math.PI / 180 * sgn, sw = S.swing;
@@ -415,13 +463,14 @@
       return { bat: { th: 0.25 + 0.04 * Math.sin(t * 2.2), psi: 0, hy: 0.98 } };
     }
     function render3(t) {
-      const bat = S.view === 'bat', RX = S.react, ru = RX ? t - RX.t0 : -1, appeal = !!(RX && RX.out && ru > 0.15), signalAt = RX && RX.lbw ? 1.0 : 0.3, acts = [];
+      const bat = S.view === 'bat', RX = S.react, ru = RX ? t - RX.t0 : -1, appeal = !!(RX && RX.out && ru > 0.15), signalAt = RX && RX.signalAt != null ? RX.signalAt : RX && RX.lbw ? 1.0 : 0.3, acts = [];
       const up3 = Math.PI * 0.85, jmp = i => 0.16 * Math.abs(Math.sin(ru * 9 + i));
       const hf = (x, z) => Math.atan2(x, 10 - z);   // face the middle of the pitch
       const fp = i => appeal ? { aL: -up3, aR: up3, jump: jmp(i) } : (RX && RX.boundary && ru > 0.4 ? { aL: -0.7, aR: 0.7, lean: 0.04 } : {});
       S.field.forEach((f, i) => { const x = f[0] * 62, z = 10 - f[1] * 62; if (!(z > 3 || !bat)) return; acts.push({ key: 'f' + i, role: 'field', x, z, yaw: hf(x, z), pose: fp(i), col: S.fieldColor || '#f59e0b', trim: '#fff', num: 10 + i, name: '', look: lookOf('f' + i + (S.bowler.name || '')) }); });
       /* umpires */
-      const ump = (key, x, z, yaw) => { let ps = {}; if (RX && ru >= signalAt) { if (RX.out) ps = { aR: Math.PI * 0.97, aL: 0.05 }; else if (RX.wide) ps = { aL: -1.5, aR: 1.5 }; else if (RX.nb) ps = { aR: 1.5, aL: 0.05 }; else if (RX.boundary === 6) ps = { aL: -Math.PI * 0.95, aR: Math.PI * 0.95 }; else if (RX.boundary === 4) ps = { aR: 1.45 + Math.sin(ru * 11) * 0.5, aL: 0.05 }; } acts.push({ key, role: 'ump', x, z, yaw, pose: ps, col: '#f1f5f9', look: lookOf(key) }); };
+      const RV = S.review, fhOn = !RX && S.freeHit && (S.mode === 'bat' || S.mode === 'bowl' || S.mode === 'bowlwait' || S.mode === 'batwait');
+      const ump = (key, x, z, yaw) => { let ps = {}; if (RV && t >= RV.t0 - 0.5 && t < RV.t0 + RV.T) ps = { sag: true, aL: 1.45, aR: 1.45 }; else if (fhOn) ps = { aR: Math.PI * 0.9 + Math.sin(t * 9) * 0.45, aL: 0.05 }; else if (RX && ru >= signalAt) { if (RX.out) ps = { aR: Math.PI * 0.97, aL: 0.05 }; else if (RX.bye) ps = { aR: Math.PI * 0.97, aL: 0.05 }; else if (RX.lb) ps = { sag: true, aR: 0.45, aL: 0.05, lean: 0.3 }; else if (RX.wide) ps = { aL: -1.5, aR: 1.5 }; else if (RX.nb) ps = { aR: 1.5, aL: 0.05 }; else if (RX.boundary === 6) ps = { aL: -Math.PI * 0.95, aR: Math.PI * 0.95 }; else if (RX.boundary === 4) ps = { aR: 1.45 + Math.sin(ru * 11) * 0.5, aL: 0.05 }; } acts.push({ key, role: 'ump', x, z, yaw, pose: ps, col: '#f1f5f9', look: lookOf(key) }); };
       if (bat) ump('u1', 2.3, PL + 0.8, Math.PI); else { ump('u1', 2.6, 0.6, 0); acts.push({ key: 'keeper', role: 'keeper', x: 0.1, z: -1.9, yaw: 0, pose: appeal ? { aL: -up3, aR: up3, jump: jmp(0) } : { crouch: true }, col: S.bowler.color, trim: '#fff', num: 1, look: lookOf('keeper' + (S.bowler.name || '')) }); }
       /* bowler */
       const u = S.d ? clamp((t - S.bowlStart) / S.d.runDur, 0, 1.4) : 0, uc = clamp(u, 0, 1), bz = bat ? lerp(PL + 9, PL - 1.0, clamp(u / 0.9, 0, 1)) : lerp(PL + 4.0, PL - 1.0, clamp(u / 0.9, 0, 1));
@@ -459,7 +508,7 @@
       acts.push({ key: 'keeper', role: 'keeper', x: 0.1, z: -2.2, yaw: 0, pose: kps, col: S.fieldColor || '#f59e0b', trim: '#fff', num: 1, look: lookOf('keeper' + (S.bowler.name || '')) });
       const bps = C.out && u > C.Tf * 0.6 ? { aL: -up3, aR: up3, jump: 0.14 * Math.abs(Math.sin(u * 9)) } : C.boundary && u > C.Tf * 0.6 ? { aL: -0.7, aR: 0.7, lean: 0.06 } : { aL: 0.15, aR: -0.15 };
       acts.push({ key: 'bowler', role: 'bowler', x: BOWLER_AT[0], z: BOWLER_AT[1] + 0.2, yaw: Math.PI, pose: bps, col: S.bowler.color, trim: '#fff', num: 7, name: S.bowler.name, look: lookOf(S.bowler.name) });
-      const upm = (key, x, z, sq) => { const ps = {}; if (C.tSig != null && u >= C.tSig) { if (C.out) { if (!sq) { ps.aR = Math.PI * 0.97; ps.aL = 0.05; } } else if (C.six) { ps.aL = -Math.PI * 0.95; ps.aR = Math.PI * 0.95; } else { ps.aR = 1.45 + Math.sin((u - C.tSig) * 11) * 0.5; ps.aL = 0.05; } } acts.push({ key, role: 'ump', x, z, yaw: yawOf(-x, 10 - z), pose: ps, col: '#f1f5f9', look: lookOf(key) }); };
+      const upm = (key, x, z, sq) => { const ps = {}; if (C.ro && u >= C.tR + 0.3) { ps.sag = true; ps.aL = 1.45; ps.aR = 1.45; } else if (C.tSig != null && u >= C.tSig) { if (C.out) { if (!sq) { ps.aR = Math.PI * 0.97; ps.aL = 0.05; } } else if (C.six) { ps.aL = -Math.PI * 0.95; ps.aR = Math.PI * 0.95; } else { ps.aR = 1.45 + Math.sin((u - C.tSig) * 11) * 0.5; ps.aL = 0.05; } } acts.push({ key, role: 'ump', x, z, yaw: yawOf(-x, 10 - z), pose: ps, col: '#f1f5f9', look: lookOf(key) }); };
       upm('u1', 1.8, PL + 1.2, false); upm('u2', -32, 2, true);
       const ends = [0, PL], comp = clamp(Math.floor((u - 0.45) / 1.2), 0, C.runs), part = comp < C.runs && u > 0.45 ? clamp(((u - 0.45) - comp * 1.2) / 1.0, 0, 1) : 0;
       [0, 1].forEach(j => {
@@ -505,7 +554,7 @@
       };
       const sHit = S.stumpHit && S.d && t >= S.d.tRel + S.d.tHit ? 1 : null;
       /* reactions: appeal and celebration for a wicket, the umpire's signal, dejection after a boundary */
-      const RX = S.react, ru = RX ? t - RX.t0 : -1, appeal = !!(RX && RX.out && ru > 0.15), signalAt = RX && RX.lbw ? 1.0 : 0.3;
+      const RX = S.react, ru = RX ? t - RX.t0 : -1, appeal = !!(RX && RX.out && ru > 0.15), signalAt = RX && RX.signalAt != null ? RX.signalAt : RX && RX.lbw ? 1.0 : 0.3;
       const umpPose = () => { if (!RX || ru < signalAt) return { legPhase: 0 }; if (RX.out) return { legPhase: 0, aR: Math.PI * 0.97, aL: 0.05 }; if (RX.wide) return { legPhase: 0, aL: -1.5, aR: 1.5 }; if (RX.nb) return { legPhase: 0, aR: 1.5, aL: 0.05 }; if (RX.boundary === 6) return { legPhase: 0, aL: -Math.PI * 0.95, aR: Math.PI * 0.95 }; if (RX.boundary === 4) return { legPhase: 0, aR: 1.45 + Math.sin(ru * 11) * 0.5, aL: 0.05 }; return { legPhase: 0 }; };
       const fldPose = i => appeal ? { legPhase: 0, jump: 0.16 * Math.abs(Math.sin(ru * 9 + i)), aL: -Math.PI * 0.85, aR: Math.PI * 0.85 } : (RX && RX.boundary && ru > 0.4 ? { legPhase: 0, aL: -0.7, aR: 0.7, lean: 0.04 } : { legPhase: 0 });
       // fielders spread around the ground (from the radar positions), keeper and umpire
@@ -528,7 +577,7 @@
       }
       if (S.d) { drawBall(t); effects(t); }
       // end of the shot animation
-      if (S.post && S.post.done && b && b.ended && !S.post.fin && (!S.cam || t >= S.cam.t0 + S.cam.T)) { S.post.fin = true; setTimeout(() => { const r = S.post && S.post.resolve; if (r) { S.post.resolve = null; r(); } }, 450); }
+      if (S.post && S.post.done && b && b.ended && !S.post.fin && (!S.cam || t >= S.cam.t0 + S.cam.T) && (!S.review || t >= S.review.t0 + S.review.T)) { S.post.fin = true; setTimeout(() => { const r = S.post && S.post.resolve; if (r) { S.post.resolve = null; r(); } }, 450); }
       // bowling accuracy meter
       if (S.meter) {
         const m = S.meter, p = ((t - m.t0) / m.dur), pos = clamp(p, 0, 1);
@@ -540,7 +589,7 @@
       ctx.restore();
       if (!S.vg) { S.vg = ctx.createRadialGradient(W / 2, H * 0.45, H * 0.28, W / 2, H * 0.45, H * 0.78); S.vg.addColorStop(0, 'rgba(0,0,0,0)'); S.vg.addColorStop(1, 'rgba(0,0,0,.38)'); }
       ctx.fillStyle = S.vg; ctx.fillRect(0, 0, W, H);
-      radar(); hud(); banner(t);
+      radar(); hud(); banner(t); freeHitTag(t); reviewPanel(t);
       if (S.waitNote) { ctx.font = 'bold 22px system-ui'; ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillText(S.waitNote, W / 2, 520); }
       raf = requestAnimationFrame(frame);
     }
@@ -616,7 +665,7 @@
     /* ---------- batting: AI bowler runs in, user times the shot ---------- */
     function bat(need, hud) {
       return new Promise(res => {
-        S.cam = null; S.react = null; S.stroke = null; S.view = 'bat'; S.mode = 'bat'; S.batter = { name: need.batter.name, color: hud.batColor }; S.bowler = { name: need.bowler.name, color: hud.bowlColor, type: need.bowler.type }; S.lh = !!hud.lh; S.rp = null;
+        S.freeHit = !!need.freeHit; S.review = null; S.cam = null; S.react = null; S.stroke = null; S.view = 'bat'; S.mode = 'bat'; S.batter = { name: need.batter.name, color: hud.batColor }; S.bowler = { name: need.bowler.name, color: hud.bowlColor, type: need.bowler.type }; S.lh = !!hud.lh; S.rp = null;
         S.fieldColor = hud.bowlColor; S.field = hud.field; S.hud = hud.hud; S.post = null; S.swing = null; S.stumpHit = null; S.banner = null; S.ringOn = true; S.waitNote = '';
         const r = Math.random(), len = need.bowlerType === 's' ? 4.5 + Math.random() * 2.5 : r < 0.08 ? 1.6 : r < 0.2 ? 9 : r < 0.35 ? 3.2 : 5.5 + Math.random() * 1.5;
         const delK = len < 2 ? 'yorker' : len > 8 ? 'bouncer' : 'good';
@@ -638,7 +687,7 @@
     /* ---------- bowling: user aims + releases, AI batter reacts ---------- */
     function bowl(need, hud) {
       return new Promise(res => {
-        S.cam = null; S.react = null; S.view = 'bowl'; S.mode = 'bowl'; S.lh = !!hud.lh; S.rp = null; S.batter = { name: need.batter.name, color: hud.batColor }; S.bowler = { name: need.bowler.name, color: hud.bowlColor, type: need.bowler.type };
+        S.freeHit = !!need.freeHit; S.review = null; S.cam = null; S.react = null; S.view = 'bowl'; S.mode = 'bowl'; S.lh = !!hud.lh; S.rp = null; S.batter = { name: need.batter.name, color: hud.batColor }; S.bowler = { name: need.bowler.name, color: hud.bowlColor, type: need.bowler.type };
         S.fieldColor = hud.bowlColor; S.field = hud.field; S.hud = hud.hud; S.post = null; S.swing = null; S.stumpHit = null; S.banner = null; S.d = null; S.ringOn = false; S.meter = null; S.waitNote = '';
         const opts = need.options.filter(k => k !== 'bouncer' || need.bouncers < 2); S.delivery = opts.indexOf(S.delivery) >= 0 ? S.delivery : opts[0]; S.target = { x: S.target.x || 0, z: IDEAL[S.delivery] || 6 };
         S.bowlResolve = res; S.bowlNeed = need; S.bowlOpts = opts; bowlControls(opts);
@@ -681,13 +730,18 @@
         const hmax = ev.boundary === 6 ? 17 : caught ? 9 : (S.swing && S.swing.lift) ? 5 : 0;
         ev.dir = dir;
         S.post = { kind, dir, dist, hmax, T: ev.boundary === 6 ? 1.7 : ev.boundary ? 1.3 : caught ? 1.5 : 1.1, done: true, resolve: res, fin: false };
-        S.react = { t0: d.tRel + d.tHit, out: !!ev.wicket, kind, boundary: ev.boundary || 0, wide: extra === 'w', nb: extra === 'nb', lbw: !!lbw };
+        S.react = { t0: d.tRel + d.tHit, out: !!ev.wicket, kind, boundary: ev.boundary || 0, wide: extra === 'w', nb: extra === 'nb', bye: extra === 'b', lb: extra === 'lb', lbw: !!lbw, freeHit: !!S.freeHit };
         S.cam = null; if (kind === 'hit') setupCam(d, S.post, runs, !!caught, ev, out, d.tRel + d.tHit);
+        S.review = null;
+        if (ev.wicket && (/^run out/i.test(out) || /^st /i.test(out) || /^lbw/i.test(out))) {   // close decisions go upstairs to the third umpire
+          const rk = /^run out/i.test(out) ? 'ro' : /^st /i.test(out) ? 'st' : 'lbw', t0 = S.cam ? S.cam.t0 + S.cam.T : d.tRel + d.tHit + 1.0;
+          S.review = { t0, T: 4.0, kind: rk, out: true }; S.react.signalAt = t0 + 4.0 - S.react.t0;
+        }
         if (kind === 'bowled') S.stumpHit = 1;
         const tag = kind === 'hit' ? ' ' + region(dir) : '';
-        const big = ev.wicket ? 'OUT!' : ev.boundary === 6 ? 'SIX!' : ev.boundary === 4 ? 'FOUR!' : extra === 'w' ? 'WIDE' : extra === 'nb' ? 'NO BALL' : runs > 0 ? runs + (runs > 1 ? ' RUNS' : ' RUN') : 'DOT BALL';
+        const big = ev.wicket ? 'OUT!' : ev.boundary === 6 ? 'SIX!' : ev.boundary === 4 ? 'FOUR!' : extra === 'w' ? 'WIDE' : extra === 'nb' ? 'NO BALL' : extra === 'b' ? 'BYE' : extra === 'lb' ? 'LEG BYE' : runs > 0 ? runs + (runs > 1 ? ' RUNS' : ' RUN') : 'DOT BALL';
         const small = ev.wicket ? out : (S.view === 'bat' && swung ? timingName(S.lastTq != null ? S.lastTq : 0.5) : '') + (kind === 'hit' ? ' · ' + region(dir) : '');
-        S.banner = { big, small, color: ev.wicket ? '#ef4444' : ev.boundary ? '#fbbf24' : '#e5e7eb' }; S.tbanner = now() + (d.tRel + d.tHit - now()) + 0.15;
+        S.banner = { big, small, color: ev.wicket ? '#ef4444' : ev.boundary ? '#fbbf24' : '#e5e7eb' }; S.tbanner = S.review ? S.review.t0 + S.review.T : now() + (d.tRel + d.tHit - now()) + 0.15;
         if (kind === 'pass' || kind === 'bowled' || kind === 'pad') { S.post.T = 0.6; }
         // safety net: never get stuck if the browser throttles animation frames
         setTimeout(() => { if (S.post && S.post.resolve === res) { S.post.resolve = null; res(); } }, Math.max(2500, (d.tRel + d.tHit - now() + 3.2) * 1000));

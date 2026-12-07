@@ -594,8 +594,8 @@
       const fo = this.focus; if (!fo || this.finished) return null;
       const inn = this.cur; if (inn.superOver) return null;
       if (inn.legalInOver === 0 && !inn.cur) this.beginOver(inn, null, null);
-      if (fo.bat && inn.bi === 0 && (fo.all || inn.bat[inn.striker].p.id === fo.id)) { const bp = inn.bowl[inn.cur].p; return { type: 'bat', bowlerName: bp.name, bowlerType: bp.type, batter: inn.bat[inn.striker].p, non: inn.bat[inn.non].p, bowler: bp, field: inn.field || 'balanced' }; }
-      if (fo.bowl && inn.bi === 1 && (fo.all || inn.cur === fo.id)) { const bp = inn.bowl[inn.cur].p; return { type: 'bowl', bowler: bp, batter: inn.bat[inn.striker].p, non: inn.bat[inn.non].p, options: this.deliveryOptions(bp.type), bouncers: inn.bouncers || 0, field: inn.field || 'balanced' }; }
+      if (fo.bat && inn.bi === 0 && (fo.all || inn.bat[inn.striker].p.id === fo.id)) { const bp = inn.bowl[inn.cur].p; return { type: 'bat', freeHit: !!inn.freeHit, bowlerName: bp.name, bowlerType: bp.type, batter: inn.bat[inn.striker].p, non: inn.bat[inn.non].p, bowler: bp, field: inn.field || 'balanced' }; }
+      if (fo.bowl && inn.bi === 1 && (fo.all || inn.cur === fo.id)) { const bp = inn.bowl[inn.cur].p; return { type: 'bowl', freeHit: !!inn.freeHit, bowler: bp, batter: inn.bat[inn.striker].p, non: inn.bat[inn.non].p, options: this.deliveryOptions(bp.type), bouncers: inn.bouncers || 0, field: inn.field || 'balanced' }; }
       return null;
     }
     /* ---- manual control helpers ---- */

@@ -128,7 +128,7 @@ HUNW|WEF|Welsh Fire Women|#b91c1c|Sarah Bryce.K~Ella McCaughan.Bs~Rhianna Southb
       n.players.forEach(p => { byName[norm(p.name)] = p; });
     });
     /* Sri Lanka: rated a little higher so the side sits mid-table rather than near the bottom */
-    const boost = { SL: [2, 3], RSA: [2, 2], NZL: [1, 1], PAK: [1, 1] };   // small form adjustments after the Dec 2026 ICC rankings (SA Test #1, NZ and PAK high in ODIs)
+    const boost = { SL: [2, 3], RSA: [2, 2], NZL: [1, 1], PAK: [1, 1], IND: [-3, -3] };   // India was too dominant in auto play: pulled back so every side has a real chance   // small form adjustments after the Dec 2026 ICC rankings (SA Test #1, NZ and PAK high in ODIs)
     teams.forEach(t => { const b = boost[t.id]; if (b && t.cat === 'MEN') t.players.forEach(p => { p.bat = Math.min(92, p.bat + (p.bat >= 15 ? b[0] : 0)); p.bowl = Math.min(92, p.bowl + (p.bowl >= 25 ? b[1] : 0)); }); if (t.id === 'SL') t.volatile = true; });
     const alias = { stevensmith: 'stevesmith', shaheenshahafridi: 'shaheenafridi', sufyanmoqim: 'sufiyanmuqeem', nangeyaliakhan: 'nangeyaliakharote', amghazanfar: 'allahghazanfar', kusalperera: 'kusalperera' };
     const find = nm => byName[alias[norm(nm)] || norm(nm)];

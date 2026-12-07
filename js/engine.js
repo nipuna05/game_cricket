@@ -141,7 +141,7 @@
       this.tossWinner = null; this.tossDecision = null; this.soRound = 0; this.mainInnings = 0;
       this.wkMult = (this.fmt.test ? 0.55 + 0.9 * this.rng() : 0.85 + 0.3 * this.rng()) * (this.pitch === 'flat' ? 0.85 : this.pitch === 'green' ? 1.1 : 1);
       /* match-day form swing for each side; volatile teams (e.g. Sri Lanka) swing much more, so they can beat anyone or lose to anyone */
-      this.swing = [o.teamA, o.teamB].map(t => (this.rng() - 0.5) * (t && t.volatile ? 22 : 5));
+      this.swing = [o.teamA, o.teamB].map(t => (this.rng() - 0.5) * (t && t.volatile ? 24 : 12));
       this.hot = [o.teamA, o.teamB].map(t => !!(t && t.volatile) && this.rng() < 0.10);   // a 'hot day' for a volatile side: capable of a record chase
       this.rainLost = this.fmt.test && this.rng() < 0.6 ? Math.floor(this.rng() * 150) * 6 : 0;
       this.stats = { catches: {}, stumpings: {}, runouts: {} };

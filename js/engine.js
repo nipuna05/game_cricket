@@ -177,7 +177,7 @@
     /* effective ratings */
     batEff(inn, b) {
       const eye = Math.min(1, b.balls / (this.fmt.test ? 30 : 12));
-      let v = b.p.bat - (this.fmt.test ? 8 : this.fmt.key === 'ODI' ? 5 : 3) * (1 - eye) + this.swing[inn.bi] + (this.fmt.test ? 0 : this.fmt.key === "ODI" ? 10 : 8);   // re-centres scoring now that AI XIs carry a full bowling attack
+      let v = b.p.bat - (this.fmt.test ? 8 : this.fmt.key === 'ODI' ? 5 : 3) * (1 - eye) + this.swing[inn.bi] + (this.fmt.test ? 0 : this.fmt.key === "ODI" ? 11 : 9.5);   // re-centres scoring now that AI XIs carry a full bowling attack
       if (inn.target && !this.fmt.test && !inn.superOver) {   // chasing pressure: a required rate far above par drags the batters down
         const bl = Math.max(1, inn.maxBalls - inn.balls), rrr = (inn.target - inn.runs) / bl * 6;
         let pr = clamp((rrr - this.fmt.par * 1.15) * 3.2, 0, 16);
@@ -255,7 +255,11 @@
         if (inn.target) { const need = inn.target - inn.runs, rrr = need / Math.max(1, inn.maxBalls - inn.balls) * 6; crit = need > 0 && rrr >= 5.5 && rrr <= 18; }
         else crit = f.overs - over <= 3;
       }
-      const partTimer = p => p.role !== 'BWL' && p.bowl < 68;
+      const partTimer = p => p.role !== 'BWL' && p.bowl < 75;
+      // part-timers only fill the overs the main bowlers' quotas cannot cover (e.g. 4 mains x 4 = 16 -> 4 part-time overs), and bowl them in the middle overs
+      const mains = inn.fielders.filter(p => isBowler(p) && !partTimer(p)).length;
+      const ptAllowed = f.test ? 99 : Math.max(0, f.overs - mains * f.maxBowler);
+      let ptUsed = 0; Object.values(inn.bowl).forEach(b => { if (partTimer(b.p)) ptUsed += b.balls / 6; });
       const frontline3 = inn.fielders.filter(isBowler).sort((a, b) => b.bowl - a.bowl).slice(0, 3).map(p => p.id);
       let best = null, bs = -1e9;
       cand.forEach(p => {
@@ -265,8 +269,9 @@
         const bw = inn.bowl[p.id];
         if (bw && bw.balls >= 6) {
           const econ = bw.runs / (bw.balls / 6), par = f.test ? 3.2 : f.par * 0.95;
-          s += clamp((par - econ) * 2.6 + bw.wkts * 3.5, -16, 9);
-          if (bw.lastOver >= (f.test ? 9 : 13)) s -= 7;     // just got hit for a big over
+          const fm = clamp((par - econ) * 2.6 + bw.wkts * 3.5, -16, 9);
+          s += partTimer(p) || fm > 0 ? fm : fm * 0.35;      // a main bowler is backed after a bad spell, a part-timer is not
+          if (bw.lastOver >= (f.test ? 9 : 13)) s -= partTimer(p) ? 7 : 2;     // just got hit for a big over
         }
         const left = f.test ? 99 : f.overs - over;
         if (!f.test) {
@@ -279,6 +284,7 @@
           if (over >= f.pp && over < f.overs - 5 && p.type === 's') s += 4;
         } else { s -= Math.max(0, bb / 6 - 14) * 1.5; if (p.bowl < 55) s -= 25; }
         if (p.role === 'BWL' || p.bowl >= 60) s += 0; else s -= 6;
+        if (!f.test && !crit && partTimer(p)) { if (ptUsed >= ptAllowed) s -= 60; else if (over < f.pp || f.overs - over <= 4) s -= 12; }
         // save the best bowlers' last overs for the finish: part-timers and the 4th/5th bowlers fill the middle
         if (!f.test && !crit) { const q2 = f.maxBowler - bb / 6, lf = f.overs - over; if (lf > (f.overs >= 40 ? 8 : 4) && frontline3.includes(p.id) && q2 <= (f.overs >= 40 ? 2 : 1)) s -= 30; }
         if (crit) s = this.bowlEff(inn, p) + (this.r() - 0.5) * 3 + clamp((p.bowl - 60) * 0.6, -12, 14) - (partTimer(p) ? 30 : 0);

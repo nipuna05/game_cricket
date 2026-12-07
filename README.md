@@ -47,7 +47,7 @@ National sides are set to equal overall strength within their category (see FLAT
 ## Squad balance and bowling/batting tactics
 - **Auto-pick** takes the best keeper, the three best specialist bowlers, four best batters, two best all-rounders and a fourth bowler, always with 5+ bowling options. Batting order is by quality (a keeper or all-rounder can open), bowlers last.
 - **Opening bowlers**: pick who bowls the 1st and 2nd over (or leave Auto).
-- **Bowling tactics (limited overs)**: quotas are planned (T20 4 overs each, openers return later), the two best bowlers are held back for the death overs, and pressure overs favour the best bowlers who still have overs left.
+- **Bowling tactics (limited overs)**: quotas are planned (T20 4 overs each, openers return later). The three best bowlers keep their last overs for the finish, and in a live chase in the last 4 overs (or the last 3 of an innings) the best specialists bowl, never part-timers, whatever their form.
 - **Batting tactics**: late in the innings or after early powerplay wickets, the best of the next three batters is sent in.
 
 ## Field plans and restrictions

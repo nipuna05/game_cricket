@@ -571,7 +571,7 @@
       const idx = inn.index; if (idx > 2 || inn.wkts >= 9) return false;
       const rem = this.ballsLeftTest(), lead = this.teamTotal(inn.bi) + inn.runs - this.teamTotal(1 - inn.bi);
       inn.lead = lead; const x = this.r();
-      if (idx === 0) return inn.runs >= 500 && x < 0.10 + (inn.runs - 500) / 1500 && rem < 2000;
+      if (idx === 0) return inn.runs >= 550 && x < 0.12 + (inn.runs - 550) / 500 && rem < 2400;   // a massive first-innings total: declare to give the bowlers time
       if (idx === 1) return lead >= 300 && rem < 1700 && x < 0.2;
       if (idx === 2) {
         if (rem < 400 || lead < 150) return false;

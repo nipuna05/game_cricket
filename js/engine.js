@@ -261,6 +261,13 @@
         if (inn.target) { const need = inn.target - inn.runs, rrr = need / Math.max(1, inn.maxBalls - inn.balls) * 6; crit = need > 0 && rrr >= 5.5 && rrr <= 18; }
         else crit = f.overs - over <= 3;
       }
+      /* threat: the batting side is ahead of the game (chase cruising, or first innings scoring fast) -> bring the main bowlers on now */
+      let threat = false;
+      if (!f.test && !inn.superOver && over >= f.pp) {
+        const bl = inn.maxBalls - inn.balls;
+        if (inn.target) { const need = inn.target - inn.runs; threat = need > 0 && need / Math.max(1, bl) * 6 <= f.par * 0.85 && bl >= 24; }
+        else threat = inn.balls >= 30 && inn.runs / inn.balls * 6 >= f.par * 1.25;
+      }
       const partTimer = p => p.role !== 'BWL' && p.bowl < 75;
       // part-timers only fill the overs the main bowlers' quotas cannot cover (e.g. 4 mains x 4 = 16 -> 4 part-time overs), and bowl them in the middle overs
       const mains = inn.fielders.filter(p => isBowler(p) && !partTimer(p)).length;
@@ -276,8 +283,8 @@
         if (bw && bw.balls >= 6) {
           const econ = bw.runs / (bw.balls / 6), par = f.test ? 3.2 : f.par * 0.95;
           const fm = clamp((par - econ) * 2.6 + bw.wkts * 3.5, -16, 9);
-          s += partTimer(p) || fm > 0 ? fm : fm * 0.35;      // a main bowler is backed after a bad spell, a part-timer is not
-          if (bw.lastOver >= (f.test ? 9 : 13)) s -= partTimer(p) ? 7 : 2;     // just got hit for a big over
+          s += partTimer(p) || fm > 0 ? fm : fm * 0.15;      // a main bowler is backed after a bad spell, a part-timer is not
+          if (bw.lastOver >= (f.test ? 9 : 13)) s -= partTimer(p) ? 7 : 0;     // just got hit for a big over
         }
         const left = f.test ? 99 : f.overs - over;
         if (!f.test) {
@@ -290,10 +297,11 @@
           if (over >= f.pp && over < f.overs - 5 && p.type === 's') s += 4;
         } else { s -= Math.max(0, bb / 6 - 14) * 1.5; if (p.bowl < 55) s -= 25; }
         if (p.role === 'BWL' || p.bowl >= 60) s += 0; else s -= 6;
-        if (!f.test && !crit && partTimer(p)) { if (ptUsed >= ptAllowed) s -= 60; else if (over < f.pp || f.overs - over <= 4) s -= 12; }
+        if (!f.test && !crit && partTimer(p)) { if (ptUsed >= ptAllowed) s -= 60; else if (over < f.pp || f.overs - over <= 4) s -= 12; else if (threat) s -= 10; }
+        if (threat && !crit && !partTimer(p)) s += clamp((p.bowl - 60) * 0.25, -3, 6);
         if (p.death && !f.test) {   // death specialist: little early, a lot at the end
           const lf2 = f.overs - over, endPhase = lf2 <= (f.overs >= 40 ? 10 : 4), oversDone = bb / 6;
-          if (!endPhase && !crit) s -= oversDone >= (f.overs >= 40 ? 3 : 1) ? 40 : (over < f.pp ? 20 : 8);
+          if (!endPhase && !crit) s -= oversDone >= (f.overs >= 40 ? 3 : 1) + (threat ? 1 : 0) ? 40 : (over < f.pp ? 20 : 8);
           else s += 14;
         }
         // save the best bowlers' last overs for the finish: part-timers and the 4th/5th bowlers fill the middle

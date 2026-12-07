@@ -116,7 +116,7 @@
       const U = g.userData, P = U.P, ps = a.pose || {}, role = a.role, bat = role === 'bat', keep = role === 'keeper', build = (a.look && a.look.build) || 1;
       dress(g, a); g.visible = true;
       const yaw = a.yaw || 0, f = V(Math.sin(yaw), 0, Math.cos(yaw)), r = V(-Math.cos(yaw), 0, Math.sin(yaw)), up = V(0, 1, 0), root = V(tx(a.x), 0, a.z);
-      const crouch = ps.crouch ? 0.26 : 0, lean = (ps.lean || 0) * 1.4 + crouch * 1.2 + (bat ? 0.18 : 0), jump = (ps.jump || 0);
+      const crouch = ps.crouch ? 0.26 : 0, lean = (ps.lean || 0) * 1.4 + crouch * 1.2 + (bat ? 0.1 : 0), jump = (ps.jump || 0);
       const hipC = root.clone().add(V(0, 0.93 - crouch + jump, 0)).add(f.clone().multiplyScalar(lean * 0.12 + (crouch ? 0.05 : 0)));
       const upT = V(0, Math.cos(lean), 0).add(f.clone().multiplyScalar(Math.sin(lean))).normalize(), neck = hipC.clone().add(upT.clone().multiplyScalar(0.56));
       const shc = neck.clone().sub(upT.clone().multiplyScalar(0.05)), sw = 0.2 * build, SL = shc.clone().sub(r.clone().multiplyScalar(sw)), SR = shc.clone().add(r.clone().multiplyScalar(sw));
@@ -163,8 +163,8 @@
         const { top, bd, D: SD } = batInfo, xa0 = bd.clone().cross(SD), xa = (xa0.lengthSq() < 0.02 ? V(1, 0, 0).cross(bd) : xa0).normalize(), za = xa.clone().cross(bd).normalize(), origin = hands.pR.clone().add(hands.pL).multiplyScalar(0.5);
         const hand0 = origin.clone().sub(bd.clone().multiplyScalar(0.1)), hEnd = hand0.clone().add(bd.clone().multiplyScalar(0.34)), bEnd = hEnd.clone().add(bd.clone().multiplyScalar(0.58));
         P.bat.visible = true; P.bat.matrix.identity(); P.bat.matrixAutoUpdate = false;
-        seg(P.handle, hand0, hEnd, 0.02); setBasis(P.blade, hEnd.clone().add(bd.clone().multiplyScalar(0.35)), xa.clone().multiplyScalar(0.075), bd.clone().multiplyScalar(0.58), za.clone().multiplyScalar(0.027));
-        setBasis(P.shoulder, hEnd.clone().add(bd.clone().multiplyScalar(0.04)), xa.clone().multiplyScalar(0.06), bd.clone().multiplyScalar(0.12), za.clone().multiplyScalar(0.022));
+        seg(P.handle, hand0, hEnd, 0.02); setBasis(P.blade, hEnd.clone().add(bd.clone().multiplyScalar(0.35)), xa.clone().multiplyScalar(0.105), bd.clone().multiplyScalar(0.58), za.clone().multiplyScalar(0.03));
+        setBasis(P.shoulder, hEnd.clone().add(bd.clone().multiplyScalar(0.04)), xa.clone().multiplyScalar(0.085), bd.clone().multiplyScalar(0.12), za.clone().multiplyScalar(0.024));
         U.batTip = bEnd;
       } else if (bat) P.bat.visible = false;
       /* ball in the bowler's hand until release */

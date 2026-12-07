@@ -494,7 +494,7 @@
         return { bat: { th, psi: S.shot === 'defend' ? 0 : psi, hy: low ? 0.62 : undefined }, lean: 0.12 * Math.sin(s * Math.PI) + (low ? 0.2 : 0) };
       }
       if ((S.mode === 'bat' || S.mode === 'batwait' || S.rp) && S.ballInFlight) return { bat: { th: -1.5, psi: 0 }, lean: 0.03 };
-      return { bat: { th: -0.55 + 0.04 * Math.sin(t * 2.2), psi: 0, hy: 0.92, reach: 0 } };   // stance: bat held out behind the feet where the camera sees it
+      return { bat: { th: -0.6 + 0.04 * Math.sin(t * 2.2), psi: 0, hy: 0.92, reach: 0 } };   // stance: bat held out behind the feet where the camera sees it
     }
     function render3(t) {
       let acts = []; const bat = S.view === 'bat', RX = S.react, ru = RX ? t - RX.t0 : -1, appeal = !!(RX && RX.out && ru > 0.15), signalAt = RX && RX.signalAt != null ? RX.signalAt : RX && RX.lbw ? 1.0 : 0.3;

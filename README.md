@@ -64,3 +64,5 @@ Eight field plans to pick from (Attacking, Slips & gully, Infield ring, Balanced
 - Awards are saved on each player's own record and shown in the player's profile (counts plus history). Friendly awards live in the career records; tournament awards live in that tournament's records.
 
 When a fielding restriction eases while your team is fielding (powerplay ending, ODI overs 11 and 41), auto play pauses at the start of that over and offers the field choice (Continue resumes auto). Auto-finish buttons skip this pause.
+
+When your team starts bowling (either innings), auto mode asks which bowlers open (1st and 2nd over, or Auto) before the first ball; the Auto-finish buttons ask too. In manual bowling mode you choose every over yourself.

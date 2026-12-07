@@ -247,7 +247,7 @@
       if (!cand.length) cand = squad.filter(p => p.id !== inn.lastBowler);
       if (!cand.length) cand = inn.fielders.filter(p => p.id !== inn.lastBowler);
       const oid = this.openingFor(inn);
-      if (!f.test && !inn.superOver && over < 2 && oid && oid[over]) { const forced = cand.find(p => p.id === oid[over]); if (forced) return forced; }
+      if (!inn.superOver && over < 2 && oid && oid[over]) { const forced = cand.find(p => p.id === oid[over]); if (forced) return forced; }
       const frontline = inn.fielders.filter(p => isBowler(p)).sort((a, b) => b.bowl - a.bowl).slice(0, 2).map(p => p.id);
       /* pressure overs: the last 4 overs of a chase that is still alive (or the last 3 of an innings) are for the best specialists, never part-timers, whatever their form */
       let crit = false;
@@ -574,6 +574,11 @@
     }
     allowedFields(inn) { const mx = this.maxOutside(inn); return Object.keys(FIELDS).filter(k => FIELDS[k].out <= mx); }
     fieldWhy(inn, k) { const mx = this.maxOutside(inn); return FIELDS[k].out > mx ? FIELDS[k].out + ' outside the circle, max ' + mx + (this.inPP(inn) ? ' in the powerplay' : ' in this phase') : ''; }
+    /* start of an innings where the user's side fields: ask once for the opening bowlers (auto mode); manual bowling already picks each over */
+    needsOpeners(inn) {
+      if (!inn || inn.fielders !== this.xi[0] || inn.superOver || inn.balls !== 0 || inn.cur || inn.legalInOver !== 0 || inn._openAsked) return false;
+      inn._openAsked = true; return true;
+    }
     /* at the start of an over: did the fielding restriction just ease for the user's side? returns {from, to} once, else null */
     restrictionLifted(inn) {
       if (!inn || inn.fielders !== this.xi[0] || inn.superOver || this.fmt.test || inn.cur || inn.legalInOver !== 0) return null;

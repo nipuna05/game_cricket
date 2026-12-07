@@ -99,7 +99,9 @@
   /* ---------- XI picker ---------- */
   function picker(el, o) {
     // o: {team, fmt, title, startLabel, onStart}
-    const st = { ids: savedXI(o.team, o.fmt).map(p => p.id), cap: null, role: 'ALL', q: '' };
+    const st = { ids: savedXI(o.team, o.fmt).map(p => p.id), cap: null, role: 'ALL', q: '', open: [null, null] };
+    function compHtml(sel) { const c = r => sel.filter(p => p.role === r).length; return sel.length ? `<div class="small mut" style="margin-top:6px">Mix: ${c('WK')} WK · ${c('BAT')} BAT · ${c('AR')} AR · ${c('BWL')} BWL (ideal 1 WK, 4-5 BAT, 2-3 AR, 2-4 BWL). Order: openers, #3-#4, all-rounder, keeper, bowlers.</div>` : ''; }
+    function openHtml(sel) { const bw = sel.filter(E.isBowler); if (bw.length < 2) return ''; const opt = i => `<select data-open="${i}"><option value="">Auto</option>${bw.map(p => `<option value="${p.id}" ${st.open[i] === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`; return `<div class="row small" style="margin-top:6px"><span>Bowls 1st over:</span>${opt(0)}<span>2nd over:</span>${opt(1)}<span class="mut">(rest are balanced automatically; best bowlers are saved for the last overs)</span></div>`; }
     function xi() { return st.ids.map(id => o.team.players.find(p => p.id === id)).filter(Boolean); }
     function draw() {
       const sel = xi(), errs = E.validateXI(sel, o.fmt);
@@ -114,20 +116,22 @@
             <span class="nm">${esc(p.name)}${o.team.id === 'DREAM' ? ' <span class="mut small">' + esc(p.nation) + '</span>' : ''}</span><span class="tag ${p.role}">${p.role}</span>
             <span class="rt">Bat ${p.bat} · Bowl ${p.bowl}${p.type ? ' ' + typeName[p.type] : ''}</span></div>`).join('')}</div></div>
         <div class="card"><h2>${esc(o.title)} <span class="mut small">${sel.length}/11</span></h2>
-          <div class="list">${sel.map((p, i) => `<div class="prow"><span style="width:20px" class="mut">${i + 1}</span>
+          <div class="list">${sel.map((p, i) => `<div class="prow"><span style="width:64px" class="mut small">${i + 1} ${E.posName(i)}</span>
             <span class="nm">${esc(p.name)}${st.cap === p.id ? ' <b class="ok">(C)</b>' : ''}${p.role === 'WK' ? ' †' : ''}</span><span class="tag ${p.role}">${p.role}</span>
             <button class="sm" data-up="${i}">▲</button><button class="sm" data-dn="${i}">▼</button><button class="sm" data-cap="${p.id}">C</button><button class="sm dng" data-rm="${p.id}">✕</button></div>`).join('') || '<div class="prow mut">Click players on the left to add them. Order = batting order.</div>'}</div>
+          ${compHtml(sel)}${openHtml(sel)}
           ${errs.map(e => `<div class="err">⚠ ${esc(e)}</div>`).join('')}${!errs.length ? '<div class="ok">✔ XI is valid for ' + E.FORMATS[o.fmt].name + '</div>' : ''}
           <div class="row" style="margin-top:10px"><button id="auto">Auto-pick best XI</button><button id="clr">Clear</button>
             <button class="pri" id="go" ${errs.length ? 'disabled' : ''}>${esc(o.startLabel || 'Start match')}</button></div>
           <h3>Who controls your team in the match?</h3><div class="small mut">Untick = the simulation plays that part automatically.</div>
           <div class="row" style="margin-top:4px">${[['bat', 'Batting: choose shot intent every ball'], ['bowl', 'Bowling: choose bowler each over + delivery every ball'], ['field', 'Fielding: choose field setting each over']].map(([k, t]) => `<label style="color:var(--txt)"><input type="checkbox" data-ctl="${k}" ${ctlPrefs()[k] ? 'checked' : ''}> ${t}</label>`).join('')}</div></div></div>`;
+      el.querySelectorAll('[data-open]').forEach(c => c.onchange = () => { st.open[+c.dataset.open] = c.value || null; if (st.open[0] && st.open[0] === st.open[1]) st.open[1] = null; draw(); });
       el.querySelectorAll('[data-ctl]').forEach(c => c.onchange = () => { ctlPrefs()[c.dataset.ctl] = c.checked; S.save(); });
       el.querySelector('#pq').oninput = e => { st.q = e.target.value; const pos = e.target.selectionStart; draw(); const i = el.querySelector('#pq'); i.focus(); i.setSelectionRange(pos, pos); };
       el.querySelector('#pr').onchange = e => { st.role = e.target.value; draw(); };
       el.querySelector('#auto').onclick = () => { st.ids = aiXI(o.team, o.fmt).map(p => p.id); draw(); };
       el.querySelector('#clr').onclick = () => { st.ids = []; draw(); };
-      el.querySelector('#go').onclick = () => { const x = xi(); saveXI(o.team, o.fmt, x); o.onStart(x, o.team.players.find(p => p.id === st.cap) || x[0]); };
+      el.querySelector('#go').onclick = () => { const x = xi(); saveXI(o.team, o.fmt, x); const ids = x.map(p => p.id), op = st.open.map(i => ids.includes(i) ? i : null); o.onStart(x, o.team.players.find(p => p.id === st.cap) || x[0], op[0] || op[1] ? op : null); };
       el.querySelectorAll('[data-add]').forEach(d => d.onclick = () => { const id = d.dataset.add; if (!st.ids.includes(id) && st.ids.length < 11) { st.ids.push(id); draw(); } });
       el.querySelectorAll('[data-rm]').forEach(d => d.onclick = () => { st.ids = st.ids.filter(i => i !== d.dataset.rm); draw(); });
       el.querySelectorAll('[data-cap]').forEach(d => d.onclick = () => { st.cap = d.dataset.cap; draw(); });
@@ -294,15 +298,15 @@
     const me = teamById(PS.me), opp = teamById(PS.opp);
     if (me.id === opp.id) { $('#pk').innerHTML = '<div class="card err">Choose two different teams.</div>'; return; }
     if (me.players.length < 11 || opp.players.length < 11) { $('#pk').innerHTML = '<div class="card err">Both teams need at least 11 players (add players in Teams &amp; Data).</div>'; return; }
-    picker($('#pk'), { team: me, fmt: FK, title: 'Your XI (batting order)', onStart: (xi, cap) => {
+    picker($('#pk'), { team: me, fmt: FK, title: 'Your XI (batting order)', onStart: (xi, cap, opening) => {
       const oxi = aiXI(opp, FK);
-      openMatch({ format: FK, pitch: PS.pitch, women: !!me.women, teams: [me, opp], xis: [xi, oxi], caps: [cap, oxi[0]], tag: 'Friendly', back: '#play' });
+      openMatch({ opening, format: FK, pitch: PS.pitch, women: !!me.women, teams: [me, opp], xis: [xi, oxi], caps: [cap, oxi[0]], tag: 'Friendly', back: '#play' });
     } });
   }
 
   /* ---------- live match ---------- */
   function openMatch(o) {
-    const m = new E.Match({ format: o.format, teamA: teamLite(o.teams[0]), teamB: teamLite(o.teams[1]), xiA: o.xis[0], xiB: o.xis[1], capA: o.caps[0], capB: o.caps[1], pitch: o.pitch, control: ctlActive(), women: !!o.women });
+    const m = new E.Match({ format: o.format, teamA: teamLite(o.teams[0]), teamB: teamLite(o.teams[1]), xiA: o.xis[0], xiB: o.xis[1], capA: o.caps[0], capB: o.caps[1], pitch: o.pitch, control: ctlActive(), women: !!o.women, opening: o.opening ? [o.opening, null] : null });
     const me = o.teams[0];
     view.innerHTML = `<h1>${esc(me.name)} v ${esc(o.teams[1].name)} · ${E.FORMATS[o.format].name}</h1>
       <div class="card" id="toss"><h2>Toss</h2><p>Pitch: <b>${E.PITCHES[o.pitch]}</b>. Call the coin toss:</p>
@@ -633,9 +637,9 @@
     const meT = teamById(T.me), oppId = f.a === T.me ? f.b : f.a, opp = teamById(oppId), meFirst = f.a === T.me;
     view.innerHTML = `<h1>${esc(meT.name)} v ${esc(opp.name)} <span class="tag">${esc(stageName(f.stage))}</span></h1><div id="pk"></div>`;
     const sqT = T.squad && T.squad.length ? Object.assign({}, meT, { players: meT.players.filter(p => T.squad.includes(p.id)) }) : meT;
-    picker($('#pk'), { team: sqT, fmt: T.format, title: 'Your XI (from your tournament squad of ' + sqT.players.length + ')', onStart: (xi, cap) => {
+    picker($('#pk'), { team: sqT, fmt: T.format, title: 'Your XI (from your tournament squad of ' + sqT.players.length + ')', onStart: (xi, cap, opening) => {
       const oxi = aiXI(opp, T.format);
-      openMatch({ format: T.format, women: !!meT.women, pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], teams: [meT, opp], xis: [xi, oxi], caps: [cap, oxi[0]], tag: T.name + ' · ' + stageName(f.stage), tournament: T.id, back: '#tournaments/' + T.id,
+      openMatch({ opening, format: T.format, women: !!meT.women, pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], teams: [meT, opp], xis: [xi, oxi], caps: [cap, oxi[0]], tag: T.name + ' · ' + stageName(f.stage), tournament: T.id, back: '#tournaments/' + T.id,
         onDone: m => {
           const ids = [T.me, oppId], w = m.winner == null ? null : ids[m.winner], me = sideOf(m, 0), op = sideOf(m, 1);
           f.res = { winner: w, text: (w ? tname(w) + ' won' : m.result.indexOf('drawn') >= 0 ? 'Drawn' : 'Tied') + ' · ' + m.result, a: meFirst ? me : op, b: meFirst ? op : me };

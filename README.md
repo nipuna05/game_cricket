@@ -40,3 +40,9 @@ Open `index.html` in a browser. There is no build step and no server. It works o
 
 ## Files
 `index.html`, `css/style.css`, `js/data.js` (men's players), `js/data2.js` (women, franchise, club teams), `js/engine.js` (rules and simulation), `js/store.js` (records in localStorage), `js/ground.js` (top-down ground), `js/arcade.js` (player-view characters and timing), `js/app.js` (UI).
+
+## Squad balance and bowling/batting tactics
+- **Auto-pick** builds a balanced XI (1 WK, 5 BAT, 3 AR, 2 BWL, topped up so there are always enough bowling options) and sets the usual batting order: two openers, #3/#4, an all-rounder, the keeper, then the bowlers. The picker shows each player's position and the role mix.
+- **Opening bowlers**: pick who bowls the 1st and 2nd over (or leave Auto).
+- **Bowling tactics (limited overs)**: quotas are planned (T20 4 overs each, openers return later), the two best bowlers are held back for the death overs, and pressure overs favour the best bowlers who still have overs left.
+- **Batting tactics**: late in the innings or after early powerplay wickets, the best of the next three batters is sent in.

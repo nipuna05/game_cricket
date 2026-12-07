@@ -66,18 +66,38 @@
     return errs;
   }
   function overall(p) { return p.role === 'WK' ? p.bat + 4 : p.role === 'BWL' ? p.bowl : p.role === 'AR' ? (p.bat + p.bowl) / 2 + 8 : p.bat; }
+  /* balanced XI: 1 WK + 5 BAT + 3 AR + 2 BWL (5 bowling options guaranteed), then batting order by role */
   function autoPickXI(pool, fmtKey) {
     const f = FORMATS[fmtKey], used = new Set(), xi = [];
-    const take = p => { if (p && !used.has(p.id)) { used.add(p.id); xi.push(p); } };
+    const take = p => { if (p && !used.has(p.id) && xi.length < 11) { used.add(p.id); xi.push(p); return true; } return false; };
     const by = (arr, fn) => arr.slice().sort((a, b) => fn(b) - fn(a));
+    const left = () => pool.filter(p => !used.has(p.id));
     take(by(pool.filter(isKeeper), p => p.bat + (p.role === 'WK' ? 5 : 0))[0]);
+    by(left().filter(p => p.role === 'BAT'), p => p.bat).slice(0, 5).forEach(take);
+    by(left().filter(p => p.role === 'AR'), p => p.bat + p.bowl).slice(0, 3).forEach(take);
+    by(left().filter(p => p.role === 'BWL'), p => p.bowl).slice(0, 2).forEach(take);
+    // top up to the bowling requirement (AR first), then the best remaining
     const nb = f.test ? 4 : 5;
-    by(pool.filter(p => isBowler(p) && !used.has(p.id)), p => p.bowl + (p.role === 'AR' ? p.bat * 0.35 : 0)).slice(0, nb).forEach(take);
-    by(pool.filter(p => !used.has(p.id)), p => p.bat).forEach(p => { if (xi.length < 11) take(p); });
-    by(pool.filter(p => !used.has(p.id)), overall).forEach(p => { if (xi.length < 11) take(p); });
-    // batting order: best batters first, bowlers last, keeper mid-order
-    return xi.sort((a, b) => (b.bat - (b.role === 'BWL' ? 30 : 0)) - (a.bat - (a.role === 'BWL' ? 30 : 0)));
+    while (xi.filter(isBowler).length < nb && left().some(isBowler)) take(by(left().filter(isBowler), p => p.bowl + (p.role === 'AR' ? p.bat * 0.35 : 0))[0]);
+    by(left(), overall).forEach(take);
+    return orderXI(xi);
   }
+  /* usual positions: two openers, #3 best, #4 next, all-rounders / keeper in the middle, bowlers last */
+  function orderXI(xi) {
+    const by = (arr, fn) => arr.slice().sort((a, b) => fn(b) - fn(a));
+    const bats = by(xi.filter(p => p.role === 'BAT'), p => p.bat), wk = xi.filter(p => p.role === 'WK'), ar = by(xi.filter(p => p.role === 'AR'), p => p.bat), bw = by(xi.filter(p => p.role === 'BWL'), p => p.bat);
+    const out = [], put = p => { if (p && !out.includes(p)) out.push(p); };
+    const top = by(xi.filter(p => p.role !== 'BWL'), p => p.bat);
+    const openers = by(bats.length >= 2 ? bats : top, p => p.bat).slice(0, 2);
+    openers.forEach(put);
+    bats.forEach(put);                                   // #3, #4, #5 ...
+    ar.slice(0, 1).forEach(put);                         // #5/#6 all-rounder
+    wk.forEach(put);                                     // #6 keeper
+    ar.slice(1).forEach(put); bw.forEach(put);           // #7 all-rounder, then bowlers by batting
+    xi.forEach(put);
+    return out;
+  }
+  function posName(i) { return ['Opener', 'Opener', '#3', '#4', '#5', '#6', '#7', '#8', 'Tail', 'Tail', 'Tail'][i] || ''; }
 
   /* ---------- Innings ---------- */
   class Innings {
@@ -108,7 +128,8 @@
       this.teams = [o.teamA, o.teamB];           // {id,name,color}
       this.xi = [o.xiA, o.xiB]; this.captain = [o.capA || o.xiA[0], o.capB || o.xiB[0]];
       this.pitch = o.pitch || 'balanced';
-      this.control = o.control || null; this.focus = o.focus || null; this.overSet = null; this.women = !!o.women;
+      this.control = o.control || null; this.focus = o.focus || null; this.opening = o.opening || null;   // opening[0] / [1]: [over1 bowler id, over2 bowler id] for the side fielding that is team 0 / 1
+      this.overSet = null; this.women = !!o.women;
       this.rng = o.seed != null ? mulberry(o.seed) : Math.random;
       this.innings = []; this.cur = null; this.totalBalls = 0;
       this.finished = false; this.result = null; this.followOn = false; this.log = [];
@@ -155,7 +176,7 @@
     /* effective ratings */
     batEff(inn, b) {
       const eye = Math.min(1, b.balls / (this.fmt.test ? 30 : 12));
-      let v = b.p.bat - (this.fmt.test ? 8 : this.fmt.key === 'ODI' ? 5 : 3) * (1 - eye) + this.swing[inn.bi];
+      let v = b.p.bat - (this.fmt.test ? 8 : this.fmt.key === 'ODI' ? 5 : 3) * (1 - eye) + this.swing[inn.bi] + (this.fmt.test ? 0 : this.fmt.key === "ODI" ? 4.5 : 4);   // re-centres scoring now that AI XIs carry a full bowling attack
       if (inn.target && !this.fmt.test && !inn.superOver) {   // chasing pressure: a required rate far above par drags the batters down
         const bl = Math.max(1, inn.maxBalls - inn.balls), rrr = (inn.target - inn.runs) / bl * 6;
         let pr = clamp((rrr - this.fmt.par * 1.15) * 3.2, 0, 16);
@@ -224,6 +245,9 @@
       if (inn.superOver) cand = inn.fielders.filter(isBowler).sort((a, b) => b.bowl - a.bowl).slice(0, 1);
       if (!cand.length) cand = squad.filter(p => p.id !== inn.lastBowler);
       if (!cand.length) cand = inn.fielders.filter(p => p.id !== inn.lastBowler);
+      const oid = this.openingFor(inn);
+      if (!f.test && !inn.superOver && over < 2 && oid && oid[over]) { const forced = cand.find(p => p.id === oid[over]); if (forced) return forced; }
+      const frontline = inn.fielders.filter(p => isBowler(p)).sort((a, b) => b.bowl - a.bowl).slice(0, 2).map(p => p.id);
       let best = null, bs = -1e9;
       cand.forEach(p => {
         const bb = inn.bowl[p.id] ? inn.bowl[p.id].balls : 0;
@@ -240,6 +264,8 @@
           const quota = f.maxBowler - bb / 6;
           if (quota <= 1 && left > 6) s -= 12;               // do not burn the last over too early
           if (left <= 4 && p.type === 'f') s += 6;           // death overs: pace
+          if (left <= 4) s += clamp((p.bowl - 62) * 0.35, -4, 10) + (quota >= 1 ? 3 : 0);   // pressure overs: best bowlers with overs left
+          else if (over >= f.pp && frontline.includes(p.id) && quota <= 2 && left > 5) s -= 5;  // hold the two best back for the death
           if (over < f.pp && p.type === 'f') s += 4;
           if (over >= f.pp && over < f.overs - 5 && p.type === 's') s += 4;
         } else { s -= Math.max(0, bb / 6 - 14) * 1.5; if (p.bowl < 55) s -= 25; }
@@ -354,7 +380,14 @@
       if (wicket && ev.wicket) {
         // new batter takes the vacated end, crossing already accounted for in runs
         if (inn.wkts < inn.maxWkts && inn.next < inn.order.length) {
-          const nb = inn.order[inn.next++]; inn.bat[nb.id].state = 'in';
+          if (!f.test && !inn.superOver) {   // tactics: promote the best of the next three when the finish or an early collapse needs it
+          const ov = Math.floor(inn.balls / 6), late = f.overs - ov <= 5, early = ov < f.pp && inn.wkts <= 2;
+          if ((late || early) && inn.next + 1 < inn.order.length) {
+            const win = inn.order.slice(inn.next, inn.next + 3), bestB = win.reduce((a, p) => (p.bat + (late && p.role === 'BWL' ? -8 : 0) > a.bat + (late && a.role === 'BWL' ? -8 : 0) ? p : a), win[0]);
+            const k = inn.order.indexOf(bestB); if (k > inn.next) { inn.order.splice(k, 1); inn.order.splice(inn.next, 0, bestB); }
+          }
+        }
+        const nb = inn.order[inn.next++]; inn.bat[nb.id].state = 'in';
           if (ev.outId === inn.striker) inn.striker = nb.id; else inn.non = nb.id;
         } else { inn.done = true; }
         // runs completed before run-out: crossing
@@ -554,6 +587,7 @@
       if (this.userBatting(inn) && this.control.bat) return { type: 'shot' };
       return null;
     }
+    openingFor(inn) { return this.opening ? this.opening[inn.fielders === this.xi[0] ? 0 : 1] : null; }
     beginOver(inn, bowlerId, field) {
       const bw = bowlerId ? inn.fielders.find(p => p.id === bowlerId) : this.chooseBowler(inn);
       inn.cur = bw.id; inn.bouncers = 0;
@@ -574,6 +608,6 @@
   }
   function pickOne(m, a) { return a[Math.floor(m.r() * a.length)]; }
 
-  const api = { customKey, FIELDS, DELIVERIES, SHOTS, FORMATS, PITCHES, Match, validateXI, autoPickXI, overStr, isBowler, overall, mulberry };
+  const api = { customKey, FIELDS, DELIVERIES, SHOTS, FORMATS, PITCHES, Match, validateXI, autoPickXI, orderXI, posName, overStr, isBowler, overall, mulberry };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.CricketEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

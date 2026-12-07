@@ -57,3 +57,8 @@ Eight field plans to pick from (Attacking, Slips & gully, Infield ring, Balanced
 - Powerplay (T20/ODI/custom): max 2 outside the circle.
 - ODI overs 11-40: max 4. Last 10 overs, and T20/Club after the powerplay: max 5.
 - Tests: no restriction. Plans that break the limit are greyed out with the reason; the AI keeps a balanced field.
+
+## Awards
+- **Every match** gets Player of the Match, Best Batter, Best Bowler, Best Fielder, Most Sixes and Most Fours (shown after the match and stored on the match).
+- **Every tournament** gives Player of the Series, Best Batter, Best Bowler, Best Fielder, Most Sixes and Most Fours when it finishes.
+- Awards are saved on each player's own record and shown in the player's profile (counts plus history). Friendly awards live in the career records; tournament awards live in that tournament's records.

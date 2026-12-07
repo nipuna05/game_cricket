@@ -45,7 +45,7 @@
   }
   const findPlayer = (m, id) => m.xi[0].concat(m.xi[1]).find(p => p.id === id);
 
-  function addToContainer(C, m, tag, card) {
+  function addToContainer(C, m, tag, card, aw) {
     const fmt = m.format, played = new Set();
     m.innings.forEach(inn => {
       Object.values(inn.bat).forEach(b => {
@@ -77,17 +77,84 @@
         if (x.wkts >= 10 && (r.lo === null || x.runs < r.lo)) r.lo = x.runs;
       });
     });
-    C.matches.unshift({ id: Date.now() + Math.random(), date: new Date().toISOString(), format: fmt, teams: m.teams.map(t => t.name), result: m.result, tag: tag || '', card });
+    C.matches.unshift({ id: Date.now() + Math.random(), date: new Date().toISOString(), format: fmt, teams: m.teams.map(t => t.name), result: m.result, tag: tag || '', card, aw: aw || null });
     if (C.matches.length > (C === S ? 150 : 80)) C.matches.length = C === S ? 150 : 80;
   }
 
   /* Tournament matches go to that tournament's own records (separate storage). They only count in the main career records if the tournament opted in. */
   function recordMatch(m, tag, tournamentId) {
-    const card = cardOf(m);
+    const card = cardOf(m), aw = matchAwards(m);
     const T = tournamentId && tournament(tournamentId);
-    if (T) addToContainer(T, m, tag, card);                 // tournament's own records
-    if (!T || T.career) addToContainer(get(), m, tag, card); // main career records: friendlies, or tournaments that opt in
+    if (T) addToContainer(T, m, tag, card, aw);                 // tournament's own records
+    if (!T || T.career) addToContainer(get(), m, tag, card, aw); // main career records: friendlies, or tournaments that opt in
+    giveAwards(T || get(), aw, m.format, tag);                  // awards are kept once, in the container the match belongs to
     save();
+  }
+
+  /* ---------- awards ---------- */
+  const AWARDS = { potm: 'Player of the Match', mbat: 'Best Batter of the Match', mbowl: 'Best Bowler of the Match', mfld: 'Best Fielder of the Match', m6: 'Most Sixes in a Match', m4: 'Most Fours in a Match',
+    pos: 'Player of the Series', sbat: 'Best Batter of the Series', sbowl: 'Best Bowler of the Series', sfld: 'Best Fielder of the Series', s6: 'Most Sixes in the Series', s4: 'Most Fours in the Series' };
+  function matchAwards(m) {
+    const f = m.fmt || {}, par = f.par || 3.2, P = {};
+    const teamIdx = id => m.xi[0].some(p => p.id === id) ? 0 : 1;
+    const get = (p, ti) => P[p.id] || (P[p.id] = { id: p.id, name: p.name, nation: p.nation, team: m.teams[ti].name, ti, runs: 0, balls: 0, f4: 0, s6: 0, w: 0, br: 0, bb: 0, fld: 0 });
+    m.innings.forEach(inn => {
+      if (inn.superOver) return;
+      Object.values(inn.bat).forEach(b => { if (b.state === 'dnb') return; const x = get(b.p, inn.bi); x.runs += b.runs; x.balls += b.balls; x.f4 += b.f4; x.s6 += b.s6; });
+      Object.values(inn.bowl).forEach(b => { const x = get(b.p, 1 - inn.bi); x.w += b.wkts; x.br += b.runs; x.bb += b.balls; });
+    });
+    const st = m.stats || {};
+    ['catches', 'stumpings', 'runouts'].forEach(k => Object.keys(st[k] || {}).forEach(id => { const p = findPlayer(m, id); if (p) get(p, teamIdx(id)).fld += st[k][id]; }));
+    const L = Object.values(P); if (!L.length) return null;
+    L.forEach(x => {
+      const ov = x.bb / 6;
+      x.pts = x.runs + x.s6 * 1.5 + x.f4 * 0.5 + (x.balls >= 12 ? Math.max(-6, Math.min(10, (x.runs / x.balls * 100 - 100) * 0.06 * Math.min(1, x.balls / 30))) : 0)
+        + x.w * 22 + (ov >= 1.5 ? Math.max(-10, Math.min(14, (par * ov - x.br) * 0.5)) : 0) + x.fld * 9 + (m.winner === x.ti ? 12 : 0);
+    });
+    const top = (arr, score) => arr.slice().sort((a, b) => score(b) - score(a))[0];
+    const mk = (k, x, d) => x ? { k, id: x.id, name: x.name, nation: x.nation, team: x.team, d } : null;
+    const bt = top(L.filter(x => x.balls > 0), x => x.runs * 1000 - x.balls);
+    const bwl = top(L.filter(x => x.bb > 0), x => x.w * 1000 - x.br);
+    const fl = top(L.filter(x => x.fld > 0), x => x.fld * 1000 + x.pts);
+    const s6 = top(L.filter(x => x.s6 > 0), x => x.s6 * 1000 + x.runs), s4 = top(L.filter(x => x.f4 > 0), x => x.f4 * 1000 + x.runs);
+    const pm = top(L, x => x.pts);
+    const desc = x => [x.balls ? x.runs + ' (' + x.balls + ')' : '', x.bb ? x.w + '/' + x.br : '', x.fld ? x.fld + ' dismissal' + (x.fld > 1 ? 's' : '') : ''].filter(Boolean).join(' · ');
+    return [mk('potm', pm, desc(pm)), bt && mk('mbat', bt, bt.runs + ' (' + bt.balls + ')' + (bt.s6 ? ', ' + bt.s6 + ' sixes' : '')), bwl && mk('mbowl', bwl, bwl.w + '/' + bwl.br + ' in ' + overStrS(bwl.bb) + ' ov'),
+      fl && mk('mfld', fl, fl.fld + ' dismissal' + (fl.fld > 1 ? 's' : '')), s6 && mk('m6', s6, s6.s6 + ' sixes'), s4 && mk('m4', s4, s4.f4 + ' fours')].filter(Boolean);
+  }
+  const overStrS = b => Math.floor(b / 6) + (b % 6 ? '.' + (b % 6) : '');
+  /* store each award on the player's own record (C.players[id].aw) */
+  function giveAwards(C, list, fmt, tag) {
+    if (!list) return;
+    const date = new Date().toISOString();
+    list.forEach(a => {
+      const p = C.players[a.id] || (C.players[a.id] = { name: a.name, nation: a.nation, f: {} });
+      (p.aw = p.aw || []).push({ k: a.k, tag: tag || '', fmt, d: a.d, date });
+      if (p.aw.length > 400) p.aw.shift();
+    });
+  }
+  /* end-of-tournament awards from the tournament's own records; granted once */
+  function seriesAwards(T) {
+    const rows = Object.keys(T.players).map(pid => { const a = makeAgg(pid, T.players[pid], Object.keys(T.players[pid].f)); a.pts = a.runs + a.s6 * 1.5 + a.f4 * 0.5 + a.w * 22 + (a.c * 8 + (a.st + a.ro) * 10); return a; }).filter(a => a.m > 0);
+    if (!rows.length) return [];
+    const top = (arr, sc) => arr.slice().sort((x, y) => sc(y) - sc(x))[0];
+    const mk = (k, a, d) => a ? { k, id: a.id, name: a.name, nation: a.nation, d } : null;
+    const bt = top(rows.filter(a => a.runs > 0), a => a.runs * 1000 + (a.sr || 0)), bw = top(rows.filter(a => a.w > 0), a => a.w * 1000 - (a.econ || 0));
+    const fl = top(rows.filter(a => a.c + a.st + a.ro > 0), a => (a.c + a.st + a.ro) * 1000 + a.pts), s6 = top(rows.filter(a => a.s6 > 0), a => a.s6 * 1000 + a.runs), s4 = top(rows.filter(a => a.f4 > 0), a => a.f4 * 1000 + a.runs);
+    const ps = top(rows, a => a.pts);
+    return [mk('pos', ps, ps.runs + ' runs, ' + ps.w + ' wkts, ' + (ps.c + ps.st + ps.ro) + ' dismissals'), bt && mk('sbat', bt, bt.runs + ' runs, avg ' + (bt.avg == null ? '-' : bt.avg.toFixed(1)) + ', SR ' + (bt.sr ? bt.sr.toFixed(1) : '-')),
+      bw && mk('sbowl', bw, bw.w + ' wkts, econ ' + (bw.econ ? bw.econ.toFixed(2) : '-')), fl && mk('sfld', fl, (fl.c + fl.st + fl.ro) + ' dismissals'), s6 && mk('s6', s6, s6.s6 + ' sixes'), s4 && mk('s4', s4, s4.f4 + ' fours')].filter(Boolean);
+  }
+  function grantSeries(T) {
+    if (!T || T.awards) return T && T.awards;
+    T.awards = seriesAwards(T); giveAwards(T, T.awards, T.format, T.name + ' (series)');
+    return T.awards;
+  }
+  /* every award a player has won across career and tournament records */
+  function awardsFor(pid) {
+    const out = [], add = C => { const p = C.players[pid]; if (p && p.aw) p.aw.forEach(a => out.push(a)); };
+    add(get()); get().tournaments.forEach(add);
+    return out.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   }
   function cardOf(m) {
     return m.innings.map(inn => ({
@@ -140,6 +207,6 @@
     get().tournaments.forEach(t => add(t.name, t, t.id));
     return out;
   }
-  const api = { load, save, get, reset, recordMatch, aggregate, statsFor, categories, cardOf, exportJSON, importJSON, tournament, containerOf, cont };
+  const api = { AWARDS, matchAwards, grantSeries, awardsFor, load, save, get, reset, recordMatch, aggregate, statsFor, categories, cardOf, exportJSON, importJSON, tournament, containerOf, cont };
   root.CricketStore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

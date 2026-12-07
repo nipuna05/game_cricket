@@ -434,11 +434,17 @@
       ${c.bowl.map(b => `<tr><td>${esc(b.n)}</td><td>${E.overStr(b.b)}</td><td>${b.m}</td><td>${b.r}</td><td><b>${b.w}</b></td><td>${b.b ? f1(b.r / (b.b / 6)) : '-'}</td></tr>`).join('')}</table>`).join('');
   }
 
+  const AWI = { potm: '🏅', pos: '🏆', mbat: '🏏', sbat: '🏏', mbowl: '🎯', sbowl: '🎯', mfld: '🧤', sfld: '🧤', m6: '💥', s6: '💥', m4: '4️⃣', s4: '4️⃣' };
+  function awardsHTML(list, title) {
+    if (!list || !list.length) return '';
+    return `<div class="card"><h2>${esc(title || 'Match awards')}</h2><div class="list">${list.map(a => `<div class="prow"><span class="nm">${AWI[a.k] || '🏅'} <b>${esc(S.AWARDS[a.k])}</b></span><span>${esc(a.name)} <span class="mut small">${esc(a.team || a.nation || '')}</span></span><span class="rt">${esc(a.d || '')}</span></div>`).join('')}</div></div>`;
+  }
   function finish(m, o) {
     if (!m._saved) { m._saved = true; S.recordMatch(m, o.tag, o.tournament); if (o.onDone) o.onDone(m); }
     const card = S.cardOf(m);
     if (!$('#mx')) return;   // user navigated away; result is already saved
     $('#mx').innerHTML = `<div class="banner">${esc(m.result)}</div>
+      ${awardsHTML(S.matchAwards(m))}
       <div class="card"><h2>Scorecard</h2>${cardHTML(card)}</div>
       <div class="row">${o.after ? `<button class="pri" id="aft">${esc(o.after.label)}</button>` : ''}<a href="${o.back || '#home'}"><button>${o.after ? 'Leave' : 'Play another'}</button></a><a href="#records"><button>View records</button></a></div>`;
     if (o.after) $('#aft').onclick = o.after.fn;
@@ -606,6 +612,7 @@
     }
   }
   function tourView(T) {
+    if (T.done && !T.awards) { S.grantSeries(T); S.save(); }
     const next = T.fixtures.find(f => !f.res), mine = next && T.me && (next.a === T.me || next.b === T.me);
     const test = E.FORMATS[T.format].test;
     const table = (title, ids, group) => `<div class="card"><h2>${title}</h2><table><tr><th>#</th><th class="l">Team</th><th>P</th><th>W</th><th>L</th>${test ? '<th>D</th>' : '<th>NRR</th>'}<th>Pts</th></tr>
@@ -613,6 +620,7 @@
     const tables = T.type === 'league' ? table('Points table', T.teamIds) : T.type === 'groups' ? table('Group A', T.groups.A, 'A') + table('Group B', T.groups.B, 'B') : '';
     view.innerHTML = `<h1>${esc(T.name)} <span class="tag">${E.FORMATS[T.format].name}</span></h1><div class="mut small">${esc(TT[T.type])} · Records of this tournament are stored separately${T.career ? ' (also counted in career records)' : ''}.</div>
       ${T.done ? `<div class="banner">${T.champion ? '🏆 ' + esc(tname(T.champion)) + (T.type === 'series' ? ' win the series (' + esc(T.summary) + ')' : ' are the champions!') : 'Series drawn (' + esc(T.summary) + ')'}</div>` : ''}
+      ${T.done && T.awards && T.awards.length ? awardsHTML(T.awards, 'Tournament awards') : ''}
       <div class="card"><div class="row">${next ? `<span>Next: <b>${esc(tname(next.a))} v ${esc(tname(next.b))}</b> <span class="tag">${esc(stageName(next.stage))}${next.group ? ' · Group ' + next.group : ''}</span></span>
         <button class="pri" id="ln">${mine ? 'Play my match' : 'Sim this match'}</button>${T.me ? '<button id="lme">Sim to my next match</button>' : ''}<button id="lall">Sim all remaining</button>` : ''}
         <button id="lrec">Records</button><a href="#tournaments"><button>All tournaments</button></a><button class="dng" id="ldel">Delete</button></div></div>
@@ -682,9 +690,16 @@
     $('#q').oninput = e => { PL.q = e.target.value; const p = e.target.selectionStart; players(); const i = $('#q'); i.focus(); i.setSelectionRange(p, p); };
   }
 
+  function profAwards(p) {
+    const aw = S.awardsFor(p.id); if (!aw.length) return '<div class="small mut">No awards yet. Win Player of the Match or a tournament award to see it here.</div>';
+    const cnt = {}; aw.forEach(a => cnt[a.k] = (cnt[a.k] || 0) + 1);
+    return `<h3>Awards (${aw.length})</h3><div class="row" style="gap:6px;flex-wrap:wrap">${Object.keys(S.AWARDS).filter(k => cnt[k]).map(k => `<span class="tag" title="${esc(S.AWARDS[k])}">${AWI[k] || '🏅'} ${esc(S.AWARDS[k])} × ${cnt[k]}</span>`).join('')}</div>
+      <details style="margin-top:6px"><summary class="small mut">Award history</summary><div class="list" style="max-height:220px">${aw.slice(0, 60).map(a => `<div class="prow small"><span class="nm">${AWI[a.k] || '🏅'} ${esc(S.AWARDS[a.k])}</span><span class="mut">${esc(a.tag)} · ${esc(a.fmt)}</span><span class="rt">${esc(a.d || '')}</span></div>`).join('')}</div></details>`;
+  }
   function profile(p) {
     const cats = S.categories(p.id);
     $('#prof').innerHTML = `<div class="card"><div class="sb"><h2>${esc(p.name)} <span class="tag ${p.role}">${p.role}</span> <span class="mut small">${esc(p.nation)} · Bat ${p.bat} · Bowl ${p.bowl}${p.type ? ' ' + typeName[p.type] : ''}</span></h2><button class="sm" id="pclose">Close</button></div>
+      ${profAwards(p)}
       <p class="mut small">Records by category: your main career (friendly matches) and each tournament are kept separately.</p>
       <table><tr><th class="l">Category</th><th>M</th><th>Inn</th><th>Runs</th><th>HS</th><th>Avg</th><th>SR</th><th>100/50</th><th>Wkts</th><th>BBI</th><th>Bowl avg</th><th>Econ</th><th>5W</th><th>Ct/St</th></tr>
       ${cats.map(c => { const a = c.a; return `<tr><td class="l">${esc(c.label)}</td><td>${a.m}</td><td>${a.inn}</td><td>${a.runs}</td><td>${a.inn ? a.hs + (a.hsNo ? '*' : '') : '-'}</td><td>${f1(a.avg)}</td><td>${f1(a.sr, 1)}</td><td>${a.hun}/${a.fif}</td><td>${a.w}</td><td>${a.w ? a.bbW + '/' + a.bbR : '-'}</td><td>${f1(a.bavg)}</td><td>${f1(a.econ)}</td><td>${a.five}</td><td>${a.c}/${a.st}</td></tr>`; }).join('') || '<tr><td class="l mut" colspan="14">No matches played yet.</td></tr>'}</table></div>`;

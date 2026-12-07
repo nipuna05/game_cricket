@@ -273,7 +273,8 @@
       const mains = inn.fielders.filter(p => isBowler(p) && !partTimer(p)).length;
       const ptAllowed = f.test ? 99 : Math.max(0, f.overs - mains * f.maxBowler);
       let ptUsed = 0; Object.values(inn.bowl).forEach(b => { if (partTimer(b.p)) ptUsed += b.balls / 6; });
-      const frontline3 = inn.fielders.filter(isBowler).sort((a, b) => (b.bowl + (b.death ? 20 : 0)) - (a.bowl + (a.death ? 20 : 0))).slice(0, 3).map(p => p.id);
+      const dscore = q => q.bowl + (q.death ? 20 : 0) + (q.type === 'f' ? 12 : q.type === 's' ? -8 : 0);   // who is kept for the last overs: pace / yorker bowlers first
+      const frontline3 = inn.fielders.filter(isBowler).sort((a, b) => dscore(b) - dscore(a)).slice(0, 3).map(p => p.id);
       /* the 'save for the death' penalties only apply while another main bowler is free; never hand the overs to part-timers instead */
       const altMain = cand.some(p => !partTimer(p) && !p.death && !frontline3.includes(p.id));
       let best = null, bs = -1e9;
@@ -293,6 +294,7 @@
           const quota = f.maxBowler - bb / 6;
           if (quota <= 1 && left > 6) s -= 12;               // do not burn the last over too early
           if (left <= 4 && p.type === 'f') s += 6;           // death overs: pace
+          if (left <= 3 && p.type === 's') s -= 8;           // spinners are not death bowlers
           if (left <= 4) s += clamp((p.bowl - 62) * 0.35, -4, 10) + (quota >= 1 ? 3 : 0);   // pressure overs: best bowlers with overs left
           else if (over >= f.pp && frontline.includes(p.id) && quota <= 2 && left > 5) s -= 5;  // hold the two best back for the death
           if (over < f.pp && p.type === 'f') s += 4;
@@ -308,7 +310,7 @@
         }
         // save the best bowlers' last overs for the finish: part-timers and the 4th/5th bowlers fill the middle
         if (!f.test && !crit) { const q2 = f.maxBowler - bb / 6, lf = f.overs - over; if (altMain && lf > (f.overs >= 40 ? 8 : 4) && frontline3.includes(p.id) && q2 <= (f.overs >= 40 ? 2 : 1)) s -= 30; }
-        if (crit) s = this.bowlEff(inn, p) + (this.r() - 0.5) * 3 + clamp((p.bowl - 60) * 0.6, -12, 14) - (partTimer(p) ? 30 : 0) + (p.death ? 8 : 0);
+        if (crit) s = this.bowlEff(inn, p) + (this.r() - 0.5) * 3 + clamp((p.bowl - 60) * 0.6, -12, 14) - (partTimer(p) ? 30 : 0) + (p.death ? 8 : 0) + (left <= 3 ? (p.type === 'f' ? 5 : p.type === 's' ? -9 : 0) : 0);   // last 3 overs: pace and yorkers, not spin
         if (s > bs) { bs = s; best = p; }
       });
       return best;

@@ -42,7 +42,7 @@ Open `index.html` in a browser. There is no build step and no server. It works o
 `index.html`, `css/style.css`, `js/data.js` (men's players), `js/data2.js` (women, franchise, club teams), `js/engine.js` (rules and simulation), `js/store.js` (records in localStorage), `js/ground.js` (top-down ground), `js/arcade.js` (player-view characters and timing), `js/app.js` (UI).
 
 ## Team balance
-National sides are pulled halfway towards the category average (see FLATTEN in js/data2.js), so any side can beat any side; India is the favourite but not by much.
+National sides are set to equal overall strength within their category (see FLATTEN in js/data2.js), so no team is the favourite and any side can beat any side.
 
 ## Squad balance and bowling/batting tactics
 - **Auto-pick** builds a balanced XI (1 WK, 5 BAT, 3 AR, 2 BWL, topped up so there are always enough bowling options) and sets the usual batting order: two openers, #3/#4, an all-rounder, the keeper, then the bowlers. The picker shows each player's position and the role mix.

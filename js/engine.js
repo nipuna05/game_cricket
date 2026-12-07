@@ -38,7 +38,14 @@
     spin4: { name: 'Spin field (deep cover)', out: 4, desc: 'spin: long-off, long-on, deep mid-wicket, deep cover', wk: 0.95, w4: 0.84, w6: 0.9, w1: 1.04, w0: 1.0 },
     boundary: { name: 'Boundary saving', out: 5, desc: 'five on the rope, death overs', wk: 0.92, w4: 0.72, w6: 0.88, w1: 1.15, w2: 1.15, w0: 0.9 },
     death5: { name: 'Death field', out: 5, desc: 'yorker field: fine leg, third man, deep square, long-on, deep cover', wk: 0.94, w4: 0.78, w6: 0.85, w1: 1.12, w2: 1.1, w0: 0.95 },
-    std5: { name: 'Spread field', out: 5, desc: 'five out, balanced around the ground', wk: 0.93, w4: 0.8, w6: 0.92, w1: 1.1, w2: 1.08, w0: 0.95 }
+    std5: { name: 'Spread field', out: 5, desc: 'five out, balanced around the ground', wk: 0.93, w4: 0.8, w6: 0.92, w1: 1.1, w2: 1.08, w0: 0.95 },
+    /* Test-match fields (only offered in Tests): close catchers, few men on the rope */
+    tnew:  { test: 1, name: 'Test: new ball', out: 2, desc: 'three slips and a gully, mid-off and mid-on up, for the new ball', wk: 1.16, w4: 1.08, w1: 0.92, w0: 1.06 },
+    tset:  { test: 1, name: 'Test: old ball (pace)', out: 2, desc: 'slip and gully, point and cover, third man and fine leg', wk: 1.02, w4: 1.0 },
+    tspin: { test: 1, name: 'Test: spin (close catchers)', out: 3, desc: 'slip, silly point, short leg and bat-pad, deep square for the sweep', wk: 1.1, w4: 1.02, w1: 0.9, w0: 1.1 },
+    tleg:  { test: 1, name: 'Test: leg trap (short ball)', out: 3, desc: 'leg slip, short leg, backward square and deep square for the bouncer plan', wk: 1.08, w4: 0.97, w1: 0.95, w0: 1.06 },
+    tatt:  { test: 1, name: 'Test: all-out attack', out: 1, desc: 'slips, gully, silly point and short leg: chase the last wickets', wk: 1.24, w4: 1.15, w6: 1.1, w1: 0.88, w0: 1.04 },
+    tdef:  { test: 1, name: 'Test: defensive (five on the rope)', out: 5, desc: 'deep fielders all round: wear the batter down, concede singles', wk: 0.86, w4: 0.75, w6: 0.92, w1: 1.15, w2: 1.1, w0: 1.08 }
   };
   const DELIVERIES = {
     good:    { name: 'Good length', types: 'fms' },
@@ -349,7 +356,8 @@
         }
       }
       const fld = FIELDS[inn.field || 'balanced'], dl = del ? DELIVERIES[del] : {}, sh = shot ? SHOTS[shot] : {};
-      const mod = k => (fld[k] || 1) * (dl[k] || 1) * (sh[k] || 1) * (tm[k] || 1);
+      const fm = k => inn.fieldAuto ? 1 + ((fld[k] || 1) - 1) * 0.4 : (fld[k] || 1);   // auto-changed fields only nudge the odds
+      const mod = k => fm(k) * (dl[k] || 1) * (sh[k] || 1) * (tm[k] || 1);
       let forceNb = false;
       if (del === 'bouncer' && !f.test) { inn.bouncers = (inn.bouncers || 0) + 1; if (inn.bouncers > 2) forceNb = true; }   // max 2 short balls per over
       let pWide = (f.test ? 0.014 : 0.026) * (dl.wide || 1) * (tm.wide || 1), pNb = (bp.type === 'f' ? 0.009 : 0.004) * (dl.nb || 1) * (tm.nb || 1);
@@ -627,7 +635,7 @@
       const over = Math.floor(inn.balls / 6);
       return f.overs >= 40 && over < f.overs - 10 ? 4 : 5;
     }
-    allowedFields(inn) { const mx = this.maxOutside(inn); return Object.keys(FIELDS).filter(k => FIELDS[k].out <= mx); }
+    allowedFields(inn) { const mx = this.maxOutside(inn), tst = !!this.fmt.test; return Object.keys(FIELDS).filter(k => FIELDS[k].out <= mx && (tst || !FIELDS[k].test)); }
     fieldWhy(inn, k) { const mx = this.maxOutside(inn); return FIELDS[k].out > mx ? FIELDS[k].out + ' outside the circle, max ' + mx + (this.inPP(inn) ? ' in the powerplay' : ' in this phase') : ''; }
     /* start of an innings where the user's side fields: ask once for the opening bowlers (auto mode); manual bowling already picks each over */
     needsOpeners(inn) {
@@ -644,10 +652,33 @@
     setField(k) {
       const inn = this.cur; if (!inn || !FIELDS[k]) return 'Unknown field.';
       if (this.allowedFields(inn).indexOf(k) < 0) return 'Not allowed now: ' + this.fieldWhy(inn, k) + '.';
-      inn.field = k; if (inn.fielders === this.xi[0]) this.userField = k; return null;
+      inn.field = k; inn.fieldAuto = false; if (inn.fielders === this.xi[0]) this.userField = k; return null;
     }
-    // The AI keeps a neutral field so existing match balance is unchanged; the user's choices are the only deviation.
-    aiField(inn) { if (this.userField && inn.fielders === this.xi[0] && this.allowedFields(inn).indexOf(this.userField) >= 0) return this.userField; return 'balanced'; }
+    /* The field changes with the play (auto mode and the AI side): bowler type, new ball / old ball, set batter or new batter, phase of the innings, the chase. A user who picks the field themselves keeps it. */
+    aiField(inn) {
+      if (this.control && this.control.field && this.userField && inn.fielders === this.xi[0] && this.allowedFields(inn).indexOf(this.userField) >= 0) return this.userField;
+      const al = this.allowedFields(inn), ok = k => al.indexOf(k) >= 0, pick = (...c) => c.find(ok) || 'balanced';
+      const f = this.fmt, bw = inn.cur != null && inn.bowl[inn.cur] ? inn.bowl[inn.cur].p : null, spin = bw && bw.type === 's', over = Math.floor(inn.balls / 6), alt = over % 2;
+      const st = inn.bat[inn.striker], setB = st && st.balls >= (f.test ? 40 : 18) && st.runs >= (f.test ? 30 : 15), newB = !st || st.balls < (f.test ? 12 : 6), tail = inn.next >= 8, wk = inn.wkts || 0;
+      if (f.test) {
+        const ballOld = (this.totalBalls / 6) % 80, newBall = inn.balls < 90 || (ballOld < 12 && this.totalBalls > 480), lead = inn.target ? inn.target - inn.runs : null;
+        if (tail && !spin) return pick('tleg', 'tatt', 'tnew');
+        if (tail) return pick('tatt', 'tspin');
+        if (inn.target && lead != null && lead <= 120 && wk < 10 && this.day && this.day() >= 4) return pick('tatt', 'tnew');      // chasing late: need wickets
+        if (spin) return setB ? pick('tspin', 'tdef') : pick(newB ? 'tatt' : 'tspin', 'tspin');
+        if (newBall) return pick(newB ? 'tnew' : alt ? 'tnew' : 'tset', 'tnew');
+        if (setB) return pick(alt ? 'tdef' : 'tset', 'tset');
+        return pick(alt ? 'tleg' : 'tset', 'tset');
+      }
+      const left = f.overs - over, pp = this.inPP(inn), rrr = inn.target && !inn.superOver ? (inn.target - inn.runs) / Math.max(1, (f.overs * 6 - inn.balls) / 6) : 0;
+      if (pp) return spin ? pick('ring', 'attacking') : pick(newB ? 'slips' : alt ? 'attacking' : 'ring', 'attacking', 'balanced');
+      if (left <= 4) return rrr > 11 && wk < 8 ? pick('attacking', 'death5') : pick(alt ? 'death5' : 'boundary', 'std5', 'pace4');
+      if (spin) return setB ? pick('spin4', 'spin3') : pick(newB ? 'ring' : alt ? 'spin3' : 'ring', 'spin3', 'balanced');
+      if (tail) return pick('attacking', 'pace4', 'norm3');
+      if (setB) return pick(alt ? 'pace4' : 'defensive', 'norm3', 'balanced');
+      if (rrr > 9.5 && wk < 7) return pick('attacking', 'slips', 'norm3');
+      return newB ? pick('slips', 'attacking', 'norm3') : pick(alt ? 'offside' : 'norm3', 'legside', 'balanced');
+    }
     deliveryOptions(type) { return Object.keys(DELIVERIES).filter(k => DELIVERIES[k].types.indexOf(type) >= 0); }
     bowlerOptions(inn) {
       const f = this.fmt, pool = inn.fielders.filter(p => p.type !== '' && p.bowl >= 25);
@@ -685,7 +716,9 @@
       inn.cur = bw.id; inn.bouncers = 0;
       if (!inn.bowl[bw.id]) inn.bowl[bw.id] = { p: bw, balls: 0, runs: 0, wkts: 0, maidens: 0, w: 0, nb: 0 };
       inn.overRuns = 0; inn.overBalls = [];
-      inn.field = field && this.allowedFields(inn).indexOf(field) >= 0 ? field : this.aiField(inn);
+      const usr = !!(field && this.allowedFields(inn).indexOf(field) >= 0);
+      inn.field = usr ? field : this.aiField(inn);
+      inn.fieldAuto = !usr && !(this.control && this.control.field && this.userField && inn.fielders === this.xi[0] && inn.field === this.userField);
     }
     /* user's choice for the coming over: {bowlerId, field}; returns an error message or null */
     setOver(o) {

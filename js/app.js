@@ -327,14 +327,22 @@
     const careerOf = p => { const a = S.statsFor(p.id, m.format, scope); return a ? `${a.runs} runs, avg ${f1(a.avg, 1)}${a.w ? ', ' + a.w + ' wkts' : ''}` : 'debut'; };
     mx.innerHTML = `<div class="card" id="board"></div>
       <div class="card"><div class="sb"><h2 style="margin:0">Ground view</h2><label style="margin:0"><input type="checkbox" id="gv" checked> Show ground</label></div><div id="gr" style="margin-top:8px"></div></div>
-      <div class="card"><div class="row" id="ctl"></div><div id="act"></div></div>
+      <div class="card"><div class="row" id="ctl"></div><div id="fpl" style="margin-top:8px"></div><div id="act"></div></div>
       <div class="grid g2"><div class="card"><h2>Batting</h2><div id="bt"></div></div><div class="card"><h2>Commentary</h2><div class="comm" id="cm"></div></div></div>`;
     $('#ctl').innerHTML = `<button id="b1">Sim ball</button><button id="b2">Sim over</button><button class="pri" id="ba">▶ Auto</button><button id="bp">⏸ Pause</button>
       <select id="sp"><option value="1800">Slow</option><option value="900" selected>Normal</option><option value="220">Fast</option></select>
       <button id="bi">Auto-finish innings</button><button id="bm">Auto-finish match</button>`;
     const G = CricketGround.create($('#gr')); let animating = 0, showG = true, aSpeed = 2;
     $('#gv').onchange = e => { showG = e.target.checked; $('#gr').style.display = showG ? '' : 'none'; };
+    function fieldBar() {
+      const inn = m.cur, box = $('#fpl'); if (!box) return;
+      if (!inn || m.finished || inn.fielders !== m.xi[0]) { box.innerHTML = '<span class="small mut">Field plan: you choose it while your team is fielding.</span>'; return; }
+      const FN = E.FIELDS, al = m.allowedFields(inn);
+      box.innerHTML = `<div class="row"><b>Your field plan:</b><select id="fpsel">${Object.keys(FN).map(k => `<option value="${k}" ${k === inn.field ? 'selected' : ''} ${al.indexOf(k) < 0 ? 'disabled' : ''}>${FN[k].name} (${FN[k].out} outside)</option>`).join('')}</select><span class="small mut">${esc(FN[inn.field || 'balanced'].desc || 'standard field')} · max ${m.maxOutside(inn)} outside the circle now${m.fmt.test ? '' : m.inPP(inn) ? ' (powerplay)' : ''}. Works in auto mode too.</span><span id="fperr" class="err"></span></div>`;
+      $('#fpsel').onchange = e => { const er = m.setField(e.target.value); if (er) $('#fperr').textContent = er; else { G.setState(m); fieldBar(); } };
+    }
     function paint() {
+      fieldBar();
       const inn = m.cur, t = m.teams[inn.bi], tb = m.teams[1 - inn.bi], f = m.fmt;
       const ov = E.overStr(inn.balls), st = inn.bat[inn.striker], ns = inn.bat[inn.non];
       let info = '';

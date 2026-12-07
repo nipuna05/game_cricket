@@ -571,10 +571,10 @@
     setField(k) {
       const inn = this.cur; if (!inn || !FIELDS[k]) return 'Unknown field.';
       if (this.allowedFields(inn).indexOf(k) < 0) return 'Not allowed now: ' + this.fieldWhy(inn, k) + '.';
-      inn.field = k; return null;
+      inn.field = k; if (inn.fielders === this.xi[0]) this.userField = k; return null;
     }
     // The AI keeps a neutral field so existing match balance is unchanged; the user's choices are the only deviation.
-    aiField(inn) { return 'balanced'; }
+    aiField(inn) { if (this.userField && inn.fielders === this.xi[0] && this.allowedFields(inn).indexOf(this.userField) >= 0) return this.userField; return 'balanced'; }
     deliveryOptions(type) { return Object.keys(DELIVERIES).filter(k => DELIVERIES[k].types.indexOf(type) >= 0); }
     bowlerOptions(inn) {
       const f = this.fmt, pool = inn.fielders.filter(p => p.type !== '' && p.bowl >= 25);

@@ -18,7 +18,7 @@
   const STROKES = [
     ['a', 'Defend', 0, 'defend'], ['s', 'Straight drive', 0, 'attack'], ['d', 'Cover drive', 35, 'attack'], ['f', 'Square cut', 65, 'attack'],
     ['q', 'Pull', -45, 'big'], ['w', 'Flick', -30, 'rotate'], ['e', 'Sweep', -62, 'attack'], ['r', 'Hook', -72, 'big'],
-    ['x', 'Lofted straight', 0, 'big'], ['c', 'Lofted cover', 38, 'big'], ['z', 'Push for a single', 15, 'rotate'], ['v', 'Late cut', 78, 'rotate']
+    ['x', 'Lofted straight', 0, 'big'], ['c', 'Lofted cover', 38, 'big'], ['z', 'Push for a single', 15, 'rotate'], ['v', 'Late cut', 78, 'rotate'], ['t', 'Reverse sweep', 66, 'attack']
   ];
   function create(box) {
     box.innerHTML = '<div style="display:flex;justify-content:center"><canvas width="' + W + '" height="' + H + '" style="width:100%;max-width:440px;border-radius:12px;background:#0c1711;touch-action:none"></canvas></div><div class="arc-ctl" style="margin-top:8px"></div>';
@@ -96,14 +96,26 @@
         return o;
       };
       const sl = [sh[0] - sw * 0.92, sh[1] + 0.06 * k], sr = [sh[0] + sw * 0.92, sh[1] + 0.06 * k];
-      arm(sl, pose.aL || 0, 0.58); const hr = arm(sr, pose.aR || 0, 0.58);
+      /* with a bat both hands grip the handle (top hand = left for a right-hander) and the elbows bend to reach it */
+      let hr, H2 = null;
+      if (pose.bat != null) {
+        const bt = pose.bat, dx0 = Math.sin(bt), dy0 = Math.cos(bt), up = clamp((Math.abs(bt) - 0.3) / 1.8, 0, 1);
+        const H1 = [sh[0] + Math.sin(bt * 0.6) * 0.3 * k, sh[1] + (pose.low ? 0.78 : lerp(0.58, 0.12, up)) * k]; H2 = [H1[0] - dx0 * 0.11 * k, H1[1] - dy0 * 0.11 * k];
+        const ik = (s0, h) => {
+          const Ln = 0.31 * k, ex = h[0] - s0[0], ey = h[1] - s0[1], d = Math.hypot(ex, ey) || 1, cl = Math.min(d, 1.96 * Ln), ux = ex / d, uy = ey / d, hx = s0[0] + ux * cl, hy = s0[1] + uy * cl, hh = Math.sqrt(Math.max(0, Ln * Ln - (cl / 2) * (cl / 2)));
+          const n1 = [-uy, ux], n2 = [uy, -ux], left = s0 === sl, pick = left ? (n1[0] < n2[0] ? n1 : n2) : (n1[0] > n2[0] ? n1 : n2), el = [s0[0] + ux * cl / 2 + pick[0] * hh, s0[1] + uy * cl / 2 + pick[1] * hh];
+          taper(s0, el, 0.17 * k, 0.13 * k, umpire ? '#e5e7eb' : col); taper(el, [hx, hy], 0.1 * k, 0.075 * k, skin);
+        };
+        ik(sl, H2); ik(sr, H1); hr = H1;
+      } else { arm(sl, pose.aL || 0, 0.58); hr = arm(sr, pose.aR || 0, 0.58); }
       if (pose.bat != null) {
         const dx = Math.sin(pose.bat), dy = Math.cos(pose.bat), at = d => [hr[0] + dx * d * k, hr[1] + dy * d * k], nx = -dy, ny = dx;
-        taper(hr, at(0.3), 0.06 * k, 0.055 * k, '#1f2937'); if (big) { ctx.strokeStyle = '#475569'; ctx.lineWidth = 1; for (let g = 0.04; g < 0.28; g += 0.05) { const q = at(g); ctx.beginPath(); ctx.moveTo(q[0] + nx * 0.03 * k, q[1] + ny * 0.03 * k); ctx.lineTo(q[0] - nx * 0.03 * k, q[1] - ny * 0.03 * k); ctx.stroke(); } }
+        taper(H2 || hr, at(0.3), 0.06 * k, 0.055 * k, '#1f2937'); if (big) { ctx.strokeStyle = '#475569'; ctx.lineWidth = 1; for (let g = 0.04; g < 0.28; g += 0.05) { const q = at(g); ctx.beginPath(); ctx.moveTo(q[0] + nx * 0.03 * k, q[1] + ny * 0.03 * k); ctx.lineTo(q[0] - nx * 0.03 * k, q[1] - ny * 0.03 * k); ctx.stroke(); } }
         const a = at(0.3), m = at(0.58), e = at(0.95), w1 = 0.07 * k, w2 = 0.135 * k;
         ctx.beginPath(); ctx.moveTo(a[0] + nx * w1 / 2, a[1] + ny * w1 / 2); ctx.lineTo(m[0] + nx * w2 / 2, m[1] + ny * w2 / 2); ctx.lineTo(e[0] + nx * w2 / 2, e[1] + ny * w2 / 2); ctx.lineTo(e[0] - nx * w2 / 2, e[1] - ny * w2 / 2); ctx.lineTo(m[0] - nx * w2 / 2, m[1] - ny * w2 / 2); ctx.lineTo(a[0] - nx * w1 / 2, a[1] - ny * w1 / 2); ctx.closePath();
         const bg = ctx.createLinearGradient(m[0] + nx * w2 / 2, m[1] + ny * w2 / 2, m[0] - nx * w2 / 2, m[1] - ny * w2 / 2); bg.addColorStop(0, '#f2dcab'); bg.addColorStop(0.5, '#e3c58d'); bg.addColorStop(1, '#b8924f'); ctx.fillStyle = bg; ctx.fill();
         if (big) { ctx.strokeStyle = '#8a6a35'; ctx.lineWidth = 1; ctx.stroke(); const s1 = at(0.66); ctx.fillStyle = col; ctx.fillRect(s1[0] - 0.03 * k, s1[1] - 0.03 * k, 0.06 * k, 0.07 * k); }
+        [H2 || hr, hr].forEach(g => { ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.ellipse(g[0], g[1], 0.085 * k, 0.07 * k, 0, 0, 7); ctx.fill(); if (big) { ctx.strokeStyle = '#64748b'; ctx.lineWidth = 1; ctx.stroke(); ctx.fillStyle = '#334155'; ctx.fillRect(g[0] - 0.06 * k, g[1] - 0.012 * k, 0.12 * k, 0.02 * k); } });   // gloves wrap the handle
       }
       if (pose.ball) { ctx.beginPath(); ctx.arc(hr[0], hr[1] - 0.06 * k, 0.05 * k, 0, 7); ctx.fillStyle = '#e11d48'; ctx.fill(); if (big) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke(); } }
       /* neck, head, face, hair, headgear */
@@ -151,7 +163,9 @@
       const sw = S.swing;
       if (sw) {
         const s = clamp((t - sw.t0) / sw.dur, 0, 1), dirn = clamp(S.dir / 80, -1, 1), e = ease(s);
-        const leg = dirn < -0.12, mg = Math.abs(dirn), start = leg ? 1.9 - 0.4 * mg : -1.9 + 0.5 * dirn, end = sw.lift ? (leg ? -2.6 : 2.5) : leg ? -(1.2 + 1.0 * mg) : 1.3 + 0.9 * dirn;   // leg-side shots sweep across the body the other way
+        const leg = dirn < -0.12, mg = Math.abs(dirn); let start = leg ? 1.9 - 0.4 * mg : -1.9 + 0.5 * dirn; let end = sw.lift ? (leg ? -2.6 : 2.5) : leg ? -(1.2 + 1.0 * mg) : 1.3 + 0.9 * dirn;   // leg-side shots sweep across the body the other way
+        if (S.stroke === 't' && S.shot !== 'defend') { start = -1.0; end = 1.55; p.low = true; p.lean = 0.16; }
+        if (S.shot === 'defend') { start = -0.55; end = 0.08 + 0.25 * dirn; p.lean = 0.1; }
         p.bat = lerp(start, end, e); p.aR = p.bat * 0.5 + 0.3; p.aL = p.bat * 0.5 + 0.3; p.lean = 0.12 * Math.sin(s * Math.PI) * (dirn || 0.4);
         if (sw.miss && s > 0.6) { p.lean *= 1.6; }
       } else if ((S.mode === 'bat' || S.mode === 'batwait' || S.rp) && S.ballInFlight) { p.bat = -0.7; p.aR = 0.7; p.aL = 0.7; }  // backlift while the ball is coming
@@ -370,7 +384,7 @@
       } else if (S.mode === 'bat') swing(); else if (S.mode === 'bowlwait') releaseNow();
     });
     function sync() { const s = ctl.querySelector('#adir'); if (s) s.value = S.dir; }
-    function playStroke(st) { S.dir = st[2]; sync(); setShot(st[3]); swing(); }
+    function playStroke(st) { S.stroke = st[0]; S.dir = st[2]; sync(); setShot(st[3]); swing(); }
     function setShot(k) { S.shot = k; ctl.querySelectorAll('[data-shot]').forEach(b => b.classList.toggle('pri', b.dataset.shot === k)); }
     function batControls() {
       ctl.innerHTML = `<div class="row" style="justify-content:center"><span class="mut small">Direction</span><span class="small">◀ leg</span><input id="adir" type="range" min="-80" max="80" value="${S.dir}" style="width:200px"><span class="small">off ▶</span></div>
@@ -412,7 +426,7 @@
     /* ---------- batting: AI bowler runs in, user times the shot ---------- */
     function bat(need, hud) {
       return new Promise(res => {
-        S.view = 'bat'; S.mode = 'bat'; S.batter = { name: need.batter.name, color: hud.batColor }; S.bowler = { name: need.bowler.name, color: hud.bowlColor, type: need.bowler.type }; S.lh = !!hud.lh; S.rp = null;
+        S.stroke = null; S.view = 'bat'; S.mode = 'bat'; S.batter = { name: need.batter.name, color: hud.batColor }; S.bowler = { name: need.bowler.name, color: hud.bowlColor, type: need.bowler.type }; S.lh = !!hud.lh; S.rp = null;
         S.fieldColor = hud.bowlColor; S.field = hud.field; S.hud = hud.hud; S.post = null; S.swing = null; S.stumpHit = null; S.banner = null; S.ringOn = true; S.waitNote = '';
         const r = Math.random(), len = need.bowlerType === 's' ? 4.5 + Math.random() * 2.5 : r < 0.08 ? 1.6 : r < 0.2 ? 9 : r < 0.35 ? 3.2 : 5.5 + Math.random() * 1.5;
         const delK = len < 2 ? 'yorker' : len > 8 ? 'bouncer' : 'good';

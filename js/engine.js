@@ -177,7 +177,7 @@
     /* effective ratings */
     batEff(inn, b) {
       const eye = Math.min(1, b.balls / (this.fmt.test ? 30 : 12));
-      let v = b.p.bat - (this.fmt.test ? 8 : this.fmt.key === 'ODI' ? 5 : 3) * (1 - eye) + this.swing[inn.bi] + (this.fmt.test ? 0 : this.fmt.key === "ODI" ? 11 : 9.5);   // re-centres scoring now that AI XIs carry a full bowling attack
+      let v = b.p.bat - (this.fmt.test ? 8 : this.fmt.key === 'ODI' ? 5 : 3) * (1 - eye) + this.swing[inn.bi] + (this.fmt.test ? 0 : this.fmt.key === "ODI" ? 11 : 7.5);   // re-centres scoring now that AI XIs carry a full bowling attack
       if (inn.target && !this.fmt.test && !inn.superOver) {   // chasing pressure: a required rate far above par drags the batters down
         const bl = Math.max(1, inn.maxBalls - inn.balls), rrr = (inn.target - inn.runs) / bl * 6;
         let pr = clamp((rrr - this.fmt.par * 1.15) * 3.2, 0, 16);
@@ -260,7 +260,7 @@
       const mains = inn.fielders.filter(p => isBowler(p) && !partTimer(p)).length;
       const ptAllowed = f.test ? 99 : Math.max(0, f.overs - mains * f.maxBowler);
       let ptUsed = 0; Object.values(inn.bowl).forEach(b => { if (partTimer(b.p)) ptUsed += b.balls / 6; });
-      const frontline3 = inn.fielders.filter(isBowler).sort((a, b) => b.bowl - a.bowl).slice(0, 3).map(p => p.id);
+      const frontline3 = inn.fielders.filter(isBowler).sort((a, b) => (b.bowl + (b.death ? 20 : 0)) - (a.bowl + (a.death ? 20 : 0))).slice(0, 3).map(p => p.id);
       let best = null, bs = -1e9;
       cand.forEach(p => {
         const bb = inn.bowl[p.id] ? inn.bowl[p.id].balls : 0;
@@ -285,9 +285,14 @@
         } else { s -= Math.max(0, bb / 6 - 14) * 1.5; if (p.bowl < 55) s -= 25; }
         if (p.role === 'BWL' || p.bowl >= 60) s += 0; else s -= 6;
         if (!f.test && !crit && partTimer(p)) { if (ptUsed >= ptAllowed) s -= 60; else if (over < f.pp || f.overs - over <= 4) s -= 12; }
+        if (p.death && !f.test) {   // death specialist: little early, a lot at the end
+          const lf2 = f.overs - over, endPhase = lf2 <= (f.overs >= 40 ? 10 : 4), oversDone = bb / 6;
+          if (!endPhase && !crit) s -= oversDone >= (f.overs >= 40 ? 3 : 1) ? 40 : (over < f.pp ? 20 : 8);
+          else s += 14;
+        }
         // save the best bowlers' last overs for the finish: part-timers and the 4th/5th bowlers fill the middle
         if (!f.test && !crit) { const q2 = f.maxBowler - bb / 6, lf = f.overs - over; if (lf > (f.overs >= 40 ? 8 : 4) && frontline3.includes(p.id) && q2 <= (f.overs >= 40 ? 2 : 1)) s -= 30; }
-        if (crit) s = this.bowlEff(inn, p) + (this.r() - 0.5) * 3 + clamp((p.bowl - 60) * 0.6, -12, 14) - (partTimer(p) ? 30 : 0);
+        if (crit) s = this.bowlEff(inn, p) + (this.r() - 0.5) * 3 + clamp((p.bowl - 60) * 0.6, -12, 14) - (partTimer(p) ? 30 : 0) + (p.death ? 8 : 0);
         if (s > bs) { bs = s; best = p; }
       });
       return best;

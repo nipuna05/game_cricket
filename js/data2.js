@@ -131,6 +131,9 @@ HUNW|WEF|Welsh Fire Women|#b91c1c|Sarah Bryce.K~Ella McCaughan.Bs~Rhianna Southb
     const FLATTEN = 1;
     const boost = { SL: [2, 3], RSA: [2, 2], NZL: [1, 1], PAK: [1, 1] };
     teams.forEach(t => { const b = boost[t.id]; if (b && t.cat === 'MEN') t.players.forEach(p => { p.bat = Math.min(92, p.bat + (p.bat >= 15 ? b[0] : 0)); p.bowl = Math.min(92, p.bowl + (p.bowl >= 25 ? b[1] : 0)); }); if (t.id === 'SL') t.volatile = true; });
+    // death-over specialists: the captain saves them for the last overs (and uses one or two early overs at most)
+    const DEATH = new Set(['Nuwan Thushara', 'Eshan Malinga', 'Matheesha Pathirana', 'Jasprit Bumrah', 'Arshdeep Singh', 'Mustafizur Rahman', 'Haris Rauf']);
+    teams.forEach(t => t.players.forEach(p => { if (DEATH.has(p.name)) p.death = true; }));
     // flatten the table: pull every national side towards the average strength of its category so any team can beat any team
     ['MEN', 'WOMEN'].forEach(cat => {
       const ts = teams.filter(t => t.cat === cat);

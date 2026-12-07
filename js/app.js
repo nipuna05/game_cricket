@@ -197,7 +197,7 @@
       let l2 = E.overStr(inn.balls) + (f.overs ? '/' + f.overs : '') + ' ov';
       if (inn.target && !m.finished) l2 += ' · need ' + (inn.target - inn.runs) + (f.test ? '' : ' off ' + (inn.maxBalls - inn.balls));
       const fp = (CricketGround.FIELDS[inn.field || 'balanced'] || CricketGround.FIELDS.balanced).slice();
-      return { hud: { l1: inn.runs + '/' + inn.wkts, l2, chips: inn.overBalls.slice() }, field: fp, batColor: m.teams[inn.bi].color, bowlColor: m.teams[1 - inn.bi].color, batter: { name: st.name, color: m.teams[inn.bi].color }, lh: isLeft(st), bowler: { name: bw.name, type: bw.type, color: m.teams[1 - inn.bi].color } };
+      return { hud: { l1: inn.runs + '/' + inn.wkts, l2, chips: inn.overBalls.slice() }, field: fp, batColor: m.teams[inn.bi].color, bowlColor: m.teams[1 - inn.bi].color, batter: { name: st.name, color: m.teams[inn.bi].color }, lh: isLeft(st), blh: isLeft(bw), bowler: { name: bw.name, type: bw.type, color: m.teams[1 - inn.bi].color } };
     };
     const paint = () => {
       const inn = m.cur, t = m.teams[inn.bi], sb = inn.bat[inn.striker], pb = inn.bat[focus.id] || null, fb = inn.bowl[focus.id] || null;

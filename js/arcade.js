@@ -35,7 +35,7 @@
     const tnow = () => S.rp ? S.rp.game0 + (now() - S.rp.wall0) * S.rp.rate : now();
 
     /* ---------- projection ---------- */
-    const cam = () => S.view === 'bat' ? { z: -4.6, y: 2.3 } : { z: PL + 8, y: 2.7 };
+    const cam = () => S.view === 'bat' ? { z: -4.6, y: 2.3 } : { z: PL + 10.5, y: 4.4 };
     function P(x, y, z) {
       const c = cam(), d = S.view === 'bat' ? z - c.z : c.z - z; if (d < 0.5) return null;
       const k = F / d; return { x: W / 2 + (S.view === 'bat' ? x : -x) * k, y: HY + (c.y - y) * k, k, d };
@@ -389,8 +389,9 @@
       ctx.font = '11.5px system-ui,sans-serif'; ctx.fillStyle = '#cbd5e1'; ctx.fillText(S.hud.l2, W / 2 + 30, 44);
       S.hud.chips.slice(-6).forEach((c, i) => { const x = W / 2 - 52 + i * 33; ctx.beginPath(); ctx.arc(x + 14, 68, 11, 0, 7); ctx.fillStyle = c === 'W' ? '#ef4444' : c === '4' || c === '6' ? '#f59e0b' : '#334155'; ctx.fill(); ctx.fillStyle = '#fff'; ctx.font = 'bold 11px system-ui'; ctx.fillText(c, x + 14, 72); });
       // bowler / batter cards
-      ctx.fillStyle = 'rgba(8,18,12,.78)'; ctx.fillRect(W - 128, 0, 128, 52); ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = 'bold 13px system-ui'; ctx.fillText(S.bowler.name.slice(0, 16), W - 120, 21);
-      ctx.fillStyle = '#93c5fd'; ctx.font = '11px system-ui'; ctx.fillText({ f: 'Fast bowler', m: 'Medium pacer', s: 'Spinner' }[S.bowler.type] || '', W - 120, 38);
+      ctx.fillStyle = 'rgba(8,18,12,.78)'; ctx.fillRect(W - 128, 0, 128, 58); ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = 'bold 13px system-ui'; ctx.fillText(S.bowler.name.slice(0, 16), W - 120, 21);
+      ctx.fillStyle = '#93c5fd'; ctx.font = '11px system-ui'; ctx.fillText(({ f: 'Fast', m: 'Medium', s: 'Spin' }[S.bowler.type] || '') + (S.blh ? ' · LEFT-ARM' : ' · right-arm'), W - 120, 38);
+      ctx.fillStyle = S.lh ? '#fbbf24' : '#94a3b8'; ctx.fillText(S.lh ? 'Batter: LEFT-HAND' : 'Batter: right-hand', W - 120, 51);
       ctx.textAlign = 'center';
     }
     function banner(t) {
@@ -491,7 +492,8 @@
       const bp = bowlerPose(S.d || S.mode === 'bowlwait' ? uc : 0), bps = { legPhase: bp.legPhase, aL: bp.aL, aR: -bp.aR, jump: bp.jump || 0, lean: bp.lean || 0, ball: !!bp.ball, sag: true };
       if (!S.d) { bps.ball = true; bps.legPhase = 0; }
       if (appeal && ru > 0.2) { bps.ball = false; bps.legPhase = 0; bps.sag = false; bps.aL = -up3; bps.aR = up3; bps.jump = jmp(1); bps.lean = 0; } else if (RX && RX.boundary && ru > 0.3) { bps.ball = false; bps.legPhase = 0; bps.sag = false; bps.aL = -0.7; bps.aR = 0.7; bps.lean = 0.06; }
-      acts.push({ key: 'bowler', role: 'bowler', x: 0.6, z: bz, yaw: Math.PI, pose: bps, col: S.bowler.color, trim: '#fff', num: 7, name: S.bowler.name, look: lookOf(S.bowler.name) });
+      if (S.blh) { const q = bps.aL; bps.aL = -bps.aR; bps.aR = -q; }
+      acts.push({ key: 'bowler', role: 'bowler', x: S.blh ? -0.6 : 0.6, z: bz, yaw: Math.PI, pose: bps, col: S.bowler.color, trim: '#fff', num: 7, name: S.bowler.name, look: lookOf(S.bowler.name) });
       /* batter + non-striker */
       const bx = S.lh ? 0.42 : -0.42;
       acts.push({ key: 'batter', role: 'bat', x: bx, z: 1.0, yaw: S.lh ? Math.PI / 2 : -Math.PI / 2, headYaw: 0, pose: batPose3(t), col: S.batter.color, trim: '#fbbf24', num: S.batter.num != null ? S.batter.num : 18, name: S.batter.name, look: lookOf(S.batter.name) });
@@ -521,7 +523,8 @@
       const kps = C.out && u > C.Tf + 0.4 && !C.ro ? { aL: -up3, aR: up3, jump: 0.12 * Math.abs(Math.sin(u * 9)) } : { crouch: !(u >= C.tR && !C.caught && !C.boundary && C.thr[1] < 5) };
       acts.push({ key: 'keeper', role: 'keeper', x: 0.1, z: -2.2, yaw: 0, pose: kps, col: S.fieldColor || '#f59e0b', trim: '#fff', num: 1, look: lookOf('keeper' + (S.bowler.name || '')) });
       const bps = C.out && u > C.Tf * 0.6 ? { aL: -up3, aR: up3, jump: 0.14 * Math.abs(Math.sin(u * 9)) } : C.boundary && u > C.Tf * 0.6 ? { aL: -0.7, aR: 0.7, lean: 0.06 } : { aL: 0.15, aR: -0.15 };
-      acts.push({ key: 'bowler', role: 'bowler', x: BOWLER_AT[0], z: BOWLER_AT[1] + 0.2, yaw: Math.PI, pose: bps, col: S.bowler.color, trim: '#fff', num: 7, name: S.bowler.name, look: lookOf(S.bowler.name) });
+      if (S.blh) { const q = bps.aL; bps.aL = -(bps.aR||0); bps.aR = -q; }
+      acts.push({ key: 'bowler', role: 'bowler', x: S.blh ? -BOWLER_AT[0] : BOWLER_AT[0], z: BOWLER_AT[1] + 0.2, yaw: Math.PI, pose: bps, col: S.bowler.color, trim: '#fff', num: 7, name: S.bowler.name, look: lookOf(S.bowler.name) });
       const upm = (key, x, z, sq) => { const ps = {}; if (C.tSig != null && u >= C.tSig) { if (C.out) { if (!sq) { ps.aR = Math.PI * 0.97; ps.aL = 0.05; } } else if (C.six) { ps.aL = -Math.PI * 0.95; ps.aR = Math.PI * 0.95; } else { ps.aR = 1.45 + Math.sin((u - C.tSig) * 11) * 0.5; ps.aL = 0.05; } } acts.push({ key, role: 'ump', x, z, yaw: yawOf(-x, 10 - z), pose: ps, col: '#f1f5f9', look: lookOf(key) }); };
       upm('u1', 1.8, PL + 1.2, false); upm('u2', -32, 2, true);
       const ends = [0, PL], comp = clamp(Math.floor((u - 0.45) / 1.2), 0, C.runs), part = comp < C.runs && u > 0.45 ? clamp(((u - 0.45) - comp * 1.2) / 1.0, 0, 1) : 0;
@@ -679,7 +682,7 @@
     /* ---------- batting: AI bowler runs in, user times the shot ---------- */
     function bat(need, hud) {
       return new Promise(res => {
-        S.freeHit = !!need.freeHit; S.review = null; S.cam = null; S.react = null; S.stroke = null; S.view = 'bat'; S.mode = 'bat'; S.batter = { name: need.batter.name, color: hud.batColor }; S.bowler = { name: need.bowler.name, color: hud.bowlColor, type: need.bowler.type }; S.lh = !!hud.lh; S.rp = null;
+        S.freeHit = !!need.freeHit; S.review = null; S.cam = null; S.react = null; S.stroke = null; S.view = 'bat'; S.mode = 'bat'; S.blh = !!hud.blh; S.batter = { name: need.batter.name, color: hud.batColor }; S.bowler = { name: need.bowler.name, color: hud.bowlColor, type: need.bowler.type }; S.lh = !!hud.lh; S.rp = null;
         S.fieldColor = hud.bowlColor; S.field = hud.field; S.hud = hud.hud; S.post = null; S.swing = null; S.stumpHit = null; S.banner = null; S.ringOn = true; S.waitNote = '';
         const r = Math.random(), len = need.bowlerType === 's' ? 4.5 + Math.random() * 2.5 : r < 0.08 ? 1.6 : r < 0.2 ? 9 : r < 0.35 ? 3.2 : 5.5 + Math.random() * 1.5;
         const delK = len < 2 ? 'yorker' : len > 8 ? 'bouncer' : 'good';
@@ -701,7 +704,7 @@
     /* ---------- bowling: user aims + releases, AI batter reacts ---------- */
     function bowl(need, hud) {
       return new Promise(res => {
-        S.freeHit = !!need.freeHit; S.review = null; S.cam = null; S.react = null; S.view = 'bowl'; S.mode = 'bowl'; S.lh = !!hud.lh; S.rp = null; S.batter = { name: need.batter.name, color: hud.batColor }; S.bowler = { name: need.bowler.name, color: hud.bowlColor, type: need.bowler.type };
+        S.freeHit = !!need.freeHit; S.review = null; S.cam = null; S.react = null; S.view = 'bowl'; S.mode = 'bowl'; S.blh = !!hud.blh; S.lh = !!hud.lh; S.rp = null; S.batter = { name: need.batter.name, color: hud.batColor }; S.bowler = { name: need.bowler.name, color: hud.bowlColor, type: need.bowler.type };
         S.fieldColor = hud.bowlColor; S.field = hud.field; S.hud = hud.hud; S.post = null; S.swing = null; S.stumpHit = null; S.banner = null; S.d = null; S.ringOn = false; S.meter = null; S.waitNote = '';
         const opts = need.options.filter(k => k !== 'bouncer' || need.bouncers < 2); S.delivery = opts.indexOf(S.delivery) >= 0 ? S.delivery : opts[0]; S.target = { x: S.target.x || 0, z: IDEAL[S.delivery] || 6 };
         S.bowlResolve = res; S.bowlNeed = need; S.bowlOpts = opts; bowlControls(opts);

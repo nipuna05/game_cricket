@@ -454,6 +454,23 @@
   }
 
   const AWI = { potm: '🏅', pos: '🏆', mbat: '🏏', sbat: '🏏', mbowl: '🎯', sbowl: '🎯', mfld: '🧤', sfld: '🧤', m6: '💥', s6: '💥', m4: '4️⃣', s4: '4️⃣' };
+  /* one-glance summary of the match: a row per innings with the score, rate, boundaries, top batter and best bowler */
+  function summaryHTML(card, m) {
+    if (!card || !card.length) return '';
+    const sn = n => { const p = String(n || '').trim().split(/\s+/); return p.length > 1 ? p.slice(1).join(' ') : p[0] || ''; };
+    const rows = card.map((c, i) => {
+      const tb = c.bat.slice().sort((a, b) => b.r - a.r || a.b - b.b)[0], bb = c.bowl.slice().sort((a, b) => b.w - a.w || a.r - b.r)[0];
+      const ex = c.extras.w + c.extras.nb + c.extras.b + c.extras.lb, f4 = c.bat.reduce((s, b) => s + b.f, 0), s6 = c.bat.reduce((s, b) => s + b.s, 0);
+      return `<tr><td class="l"><b>${esc(c.team)}</b>${c.so ? ' <span class="mut small">(Super Over)</span>' : c.label ? ' <span class="mut small">(' + esc(c.label) + ')</span>' : m.fmt.test ? ' <span class="mut small">(inns ' + (card.filter((x, j) => j <= i && x.team === c.team).length) + ')</span>' : ''}</td>
+        <td><b>${c.runs}/${c.wkts}${c.declared ? ' d' : ''}</b></td><td>${E.overStr(c.balls)}</td><td>${c.balls ? f1(c.runs / (c.balls / 6)) : '-'}</td><td>${f4}/${s6}</td><td>${ex}</td>
+        <td class="l">${tb ? esc(sn(tb.n)) + ' <b>' + tb.r + '</b>' + (tb.o === 'not out' ? '*' : '') + ' (' + tb.b + ')' : '-'}</td><td class="l">${bb ? esc(sn(bb.n)) + ' <b>' + bb.w + '/' + bb.r + '</b>' : '-'}</td></tr>`;
+    }).join('');
+    const tot = [0, 1].map(i => m.teamTotal(i)), runs = card.reduce((s, c) => s + c.runs, 0), balls = card.reduce((s, c) => s + c.balls, 0), wk = card.reduce((s, c) => s + c.wkts, 0);
+    return `<div class="card"><h2>Match summary</h2><div style="font-weight:600;margin-bottom:6px">${esc(m.teams[0].name)} ${tot[0]} · ${esc(m.teams[1].name)} ${tot[1]}</div>
+      <div style="overflow-x:auto"><table><tr><th class="l">Innings</th><th>Score</th><th>Overs</th><th>RR</th><th>4s/6s</th><th>Extras</th><th class="l">Top batter</th><th class="l">Best bowler</th></tr>${rows}
+      <tr><td class="l mut">Match total</td><td><b>${runs}/${wk}</b></td><td>${E.overStr(balls)}</td><td>${balls ? f1(runs / (balls / 6)) : '-'}</td><td colspan="4"></td></tr></table></div>
+      <div class="small mut" style="margin-top:6px">${esc(m.result || '')}</div></div>`;
+  }
   function dayHTML(m) {
     const rows = m.dayReport(); if (!rows.length) return '';
     const rain = rows.some(r => r.lost);
@@ -468,6 +485,7 @@
     const card = S.cardOf(m);
     if (!$('#mx')) return;   // user navigated away; result is already saved
     $('#mx').innerHTML = `<div class="banner">${esc(m.result)}</div>${o.practice ? '<p class="small mut" style="text-align:center">Practice match: not saved to records.</p>' : ''}
+      ${summaryHTML(card, m)}
       ${awardsHTML(S.matchAwards(m))}
       ${m.fmt.test ? dayHTML(m) : ''}
       <div class="card"><h2>Scorecard</h2>${cardHTML(card)}</div>

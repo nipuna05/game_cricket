@@ -27,6 +27,21 @@
     let R3 = null; try { R3 = root.Arcade3D && !/[?&]flat=1/.test(root.location ? root.location.search + root.location.hash : '') ? root.Arcade3D.create({ W, H, F, HY }) : null; } catch (e) { R3 = null; }
     if (R3) { const holder = cv.parentNode; holder.style.position = 'relative'; holder.style.width = '100%'; holder.style.maxWidth = '440px'; holder.style.margin = '0 auto'; holder.style.display = 'block'; holder.insertBefore(R3.canvas, cv); cv.style.position = 'absolute'; cv.style.left = '0'; cv.style.top = '0'; cv.style.background = 'transparent'; cv.style.maxWidth = 'none'; }
     const D2 = !R3;
+    /* full screen: the whole play area (stage + controls) goes full screen and the stage is sized to fit the screen height */
+    const fsBtn = document.createElement('button'); fsBtn.type = 'button'; fsBtn.textContent = '⛶ Full screen'; fsBtn.className = 'btn ghost'; fsBtn.style.cssText = 'display:block;margin:6px auto 0;font-size:12px;padding:5px 12px';
+    box.insertBefore(fsBtn, box.firstChild);
+    const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+    function fitFs() {
+      const on = fsEl() === box, holder = cv.parentNode, cs = [cv].concat(R3 ? [R3.canvas] : []);
+      box.style.background = on ? '#0b1410' : ''; box.style.overflow = on ? 'auto' : ''; box.style.padding = on ? '8px' : '';
+      const mw = on ? Math.max(240, Math.min(innerWidth - 16, (innerHeight - 190) * W / H)) : 440;
+      if (R3) holder.style.maxWidth = mw + 'px'; else holder.style.maxWidth = '';
+      cs.forEach(c => { c.style.maxWidth = (R3 && c === cv) ? 'none' : mw + 'px'; });
+      fsBtn.textContent = on ? '✕ Exit full screen' : '⛶ Full screen';
+    }
+    fsBtn.onclick = () => { try { if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else (box.requestFullscreen || box.webkitRequestFullscreen).call(box); } catch (e) { } };
+    if (!(box.requestFullscreen || box.webkitRequestFullscreen)) fsBtn.style.display = 'none';
+    document.addEventListener('fullscreenchange', fitFs); document.addEventListener('webkitfullscreenchange', fitFs); root.addEventListener('resize', fitFs);
     const crowd = []; for (let i = 0; i < 420; i++) crowd.push([Math.random() * W, HY - 8 - Math.random() * 112, ['#e5e7eb', '#f59e0b', '#38bdf8', '#ef4444', '#a3e635', '#c084fc'][i % 6]]);
     const S = { view: 'bat', batter: { name: '', color: '#2563eb' }, bowler: { name: '', color: '#f59e0b', type: 'f' }, field: [], hud: { l1: '', l2: '', chips: [] }, ready: false,
       mode: 'idle', dir: 0, shot: 'attack', target: { x: 0, z: 6 }, delivery: 'good', t0: 0, d: null, swing: null, post: null, banner: null, tbanner: 0, meter: null, resolve: null, bowlStart: 0, lastEv: null, ringOn: false };
@@ -797,7 +812,7 @@
     function setTq(q) { S.lastTq = q; }
     function idle(h) { S.mode = 'idle'; S.d = null; S.post = null; S.swing = null; S.banner = null; S.stumpHit = null; S.meter = null; S.ringOn = false; ctl.innerHTML = ''; if (h) { S.hud = h.hud; S.field = h.field; S.batter = h.batter; S.bowler = h.bowler; } }
     function note(t) { S.waitNote = t || ''; }
-    function destroy() { dead = true; cancelAnimationFrame(raf); clearInterval(S.autoLeave); document.removeEventListener('keydown', key); if (R3) R3.dispose(); }
+    function destroy() { dead = true; cancelAnimationFrame(raf); clearInterval(S.autoLeave); document.removeEventListener('keydown', key); document.removeEventListener('fullscreenchange', fitFs); document.removeEventListener('webkitfullscreenchange', fitFs); root.removeEventListener('resize', fitFs); try { if (fsEl() === box) (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) { } if (R3) R3.dispose(); }
     raf = requestAnimationFrame(frame);
     return { bat, bowl, result, idle, note, destroy, setTq, offerReplay, state: S, r3: R3 };
   }

@@ -259,6 +259,15 @@
         const p = inn.fielders.find(q => q.id === h.id), bw = inn.bowl[h.id], leaking = bw && bw.balls >= 18 && bw.runs / (bw.balls / 6) > 5.2 + (p && p.type === 's' ? 0.5 : 0);
         if (p && p.id !== inn.lastBowler && h.n < h.max && !leaking) { h.n++; return p; }
       }
+      /* no wicket for a long time: break the rhythm with a part-timer for a couple of overs (auto bowling) */
+      const lw = inn._lw && inn._lw.w === inn.wkts ? inn._lw : (inn._lw = { w: inn.wkts, over }), drought = over - lw.over;
+      if (drought >= 22 && over - (inn._ptAt != null ? inn._ptAt : -99) >= 18) {
+        const part = inn.fielders.filter(q => q.type !== '' && q.bowl >= 25 && q.role !== 'BWL' && q.bowl < 75 && q.id !== inn.lastBowler && !(h && q.id === h.id));
+        if (part.length) {
+          part.sort((x, y) => y.bowl - x.bowl); const q = part[Math.floor(this.r() * Math.min(2, part.length))];
+          inn._ptAt = over; sp[end] = { id: q.id, n: 1, max: 2 + Math.floor(this.r() * 2) }; return q;
+        }
+      }
       inn._ex = h ? h.id : null;
       const b = this.chooseBowler0(inn); inn._ex = null;
       const mx = b.type === 's' ? 12 + Math.floor(this.r() * 9) : b.type === 'm' ? 6 + Math.floor(this.r() * 4) : 6 + Math.floor(this.r() * 5);

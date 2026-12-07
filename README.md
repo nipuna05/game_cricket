@@ -53,7 +53,7 @@ National sides are set to equal overall strength within their category (see FLAT
 ## Field plans and restrictions
 A "Your field plan" selector is always shown under the match controls while your team is fielding, in auto mode too; your choice stays until you change it (or the restrictions force a fallback to Balanced).
 
-Eight field plans to pick from (Attacking, Slips & gully, Infield ring, Balanced, Off-side heavy, Leg-side trap, Defensive, Boundary saving). Each shows how many fielders it keeps outside the circle. Tick "Fielding: choose field setting" to pick one at the start of every over, and change it between balls from the delivery panel.
+Fourteen field plans to pick from, each drawn so the fielders outside the dashed circle match its count: 2 outside (Attacking, Slips & gully, Infield ring, Balanced), 3 outside (Off-side heavy, Leg-side trap, two Spin fields, Standard), 4 outside (Defensive, Pace, Spin deep cover), 5 outside (Boundary saving, Death field, Spread field). Each shows how many fielders it keeps outside the circle. Tick "Fielding: choose field setting" to pick one at the start of every over, and change it between balls from the delivery panel.
 - Powerplay (T20/ODI/custom): max 2 outside the circle.
 - ODI overs 11-40: max 4. Last 10 overs, and T20/Club after the powerplay: max 5.
 - Tests: no restriction. Plans that break the limit are greyed out with the reason; the AI keeps a balanced field.

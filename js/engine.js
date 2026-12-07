@@ -135,7 +135,7 @@
       this.teams = [o.teamA, o.teamB];           // {id,name,color}
       this.xi = [o.xiA, o.xiB]; this.captain = [o.capA || o.xiA[0], o.capB || o.xiB[0]];
       this.pitch = o.pitch || 'balanced';
-      this.practice = o.practice || null; this.control = o.control || null; this.focus = o.focus || null; this.opening = o.opening || null;   // opening[0] / [1]: [over1 bowler id, over2 bowler id] for the side fielding that is team 0 / 1
+      this.practice = o.practice || null; this.reviewsInit = o.reviews != null ? o.reviews : (FORMATS[o.format] && FORMATS[o.format].test ? 3 : 2); this.control = o.control || null; this.focus = o.focus || null; this.opening = o.opening || null;   // opening[0] / [1]: [over1 bowler id, over2 bowler id] for the side fielding that is team 0 / 1
       this.overSet = null; this.women = !!o.women;
       this.rng = o.seed != null ? mulberry(o.seed) : Math.random;
       this.innings = []; this.cur = null; this.totalBalls = 0;
@@ -173,7 +173,7 @@
       if (!f.test && !o.superOver) o.maxBalls = f.overs * 6;
       if (o.superOver) { o.maxBalls = 6; o.maxWkts = 2; }
       const inn = new Innings(this, bi, o);
-      inn.index = this.innings.length;
+      inn.index = this.innings.length; this.reviewsLeft = this.reviewsInit != null ? this.reviewsInit : 2;   // DRS reviews for the user's batting side, per innings
       this.innings.push(inn); this.cur = inn; return inn;
     }
     teamTotal(ti) { return this.innings.filter(i => i.bi === ti && !i.superOver).reduce((s, i) => s + i.runs, 0); }
@@ -434,7 +434,7 @@
             const k = inn.order.indexOf(bestB); if (k > inn.next) { inn.order.splice(k, 1); inn.order.splice(inn.next, 0, bestB); }
           }
         }
-        const nb = inn.order[inn.next++]; inn.bat[nb.id].state = 'in';
+        const nb = inn.order[inn.next++]; inn.bat[nb.id].state = 'in'; ev.newBatterId = nb.id;
           if (ev.outId === inn.striker) inn.striker = nb.id; else inn.non = nb.id;
         } else { inn.done = true; }
         // runs completed before run-out: crossing
@@ -486,7 +486,7 @@
       else if (w.kind === 'lbw') { b.out = 'lbw b ' + bn; bwl.wkts++; }
       else if (w.kind === 'st') { b.out = 'st †' + fn + ' b ' + bn; bwl.wkts++; this.stats.stumpings[w.by.id] = (this.stats.stumpings[w.by.id] || 0) + 1; }
       else if (w.kind === 'ro') { b.out = 'run out (' + fn + ')'; this.stats.runouts[w.by.id] = (this.stats.runouts[w.by.id] || 0) + 1; }
-      ev.wicket = true; ev.outId = outId; ev.outName = b.p.name; ev.outText = b.out;
+      ev.wicket = true; ev.outId = outId; ev.outName = b.p.name; ev.outText = b.out; ev.outKind = w.kind;
       inn.fow.push({ n: inn.wkts, runs: inn.runs, name: b.p.name, over: overStr(inn.balls) });
       b.outScore = b.runs;
     }
@@ -503,6 +503,24 @@
       return base + br + (br > 1 ? ' runs.' : ' run.');
     }
 
+    /* DRS: the user's batting side may review an lbw / caught / stumped decision. Upheld = the review is lost; overturned = the wicket is taken back. */
+    review(ev) {
+      const inn = this.cur; if (!ev || !ev.wicket || !inn || this.reviewsLeft <= 0 || this.finished || inn.done || ev.inningsEnd) return null;
+      const p = { lbw: 0.34, ct: 0.22, st: 0.12 }[ev.outKind]; if (p == null) return null;
+      const overturned = this.r() < p;
+      if (overturned) this.undoWicket(inn, ev); else this.reviewsLeft--;
+      return { overturned, left: this.reviewsLeft };
+    }
+    undoWicket(inn, ev) {
+      const b = inn.bat[ev.outId]; if (!b) return;
+      if (b.bowlerId && inn.bowl[b.bowlerId] && ev.outKind !== 'ro') inn.bowl[b.bowlerId].wkts--;
+      if (ev.outKind === 'ct' && b.fielderId && this.stats.catches[b.fielderId]) this.stats.catches[b.fielderId]--;
+      if (ev.outKind === 'st' && b.fielderId && this.stats.stumpings[b.fielderId]) this.stats.stumpings[b.fielderId]--;
+      b.state = 'in'; b.out = null; b.outKind = null; b.bowlerId = null; b.fielderId = null; inn.wkts--; inn.fow.pop();
+      if (ev.newBatterId && inn.bat[ev.newBatterId]) { inn.bat[ev.newBatterId].state = 'dnb'; inn.next--; if (inn.striker === ev.newBatterId) inn.striker = ev.outId; else if (inn.non === ev.newBatterId) inn.non = ev.outId; }
+      const wi = inn.overBalls.lastIndexOf('W'); if (wi >= 0) inn.overBalls[wi] = '0';
+      inn.done = false;
+    }
     /* practice match with unlimited wickets: the user's batting innings only ends on overs (or the target) */
     unlimited(inn) { return !!(this.practice && this.practice.unlimited && inn.bi === 0 && !inn.superOver); }
     checkEnd(inn, ev, overDone) {

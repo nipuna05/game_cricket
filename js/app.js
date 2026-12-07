@@ -230,7 +230,12 @@
         }
         const done = A.result(ev); push(ev); G.play(isLeft(ev.batterP || need.batter) ? Object.assign({}, ev, { dir: typeof ev.dir === 'number' ? -ev.dir : undefined }) : ev, () => G.setState(m)); paint();
         await done; if (stopped || !$('#ar')) return;
-        if (ev.wicket || ev.boundary) { await A.offerReplay(); if (stopped || !$('#ar')) return; }
+        if (ev.wicket || ev.boundary) {
+          /* DRS: when the user's batter is given out lbw / caught / stumped the user may ask for a review (a limited number per innings) */
+          const drs = need.type === 'bat' && ev.wicket && ['lbw', 'ct', 'st'].indexOf(ev.outKind) >= 0 && m.reviewsLeft > 0 && !ev.inningsEnd && !m.finished ? { left: m.reviewsLeft, kind: ev.outKind, go: () => m.review(ev) } : null;
+          await A.offerReplay(drs); if (stopped || !$('#ar')) return;
+          if (drs && drs.result) { comm.push({ t: drs.result.overturned ? 'DRS review: decision overturned, ' + ev.outName + ' is NOT OUT.' : 'DRS review: decision stands, ' + ev.outName + ' is out.', c: drs.result.overturned ? 'b' : 'w' }); G.setState(m); paint(); }
+        }
         if (m.finished) break;
       }
       if (stopped || !$('#ar')) return;

@@ -296,7 +296,7 @@
       let T;
       if (caught) T = Tf + 2.4; else if (boundary) T = tA + 1.6; else T = Math.max(tR, 0.45 + 1.2 * runs) + 1.3;
       T = Math.min(T, 6.8);
-      const tSig = ev.wicket ? (ro ? null : Tf + 0.5) : ev.boundary ? Tf * 0.8 : null;
+      const tSig = ev.wicket ? (ro ? tR + 0.3 : Tf + 0.5) : ev.boundary ? Tf * 0.8 : null;
       S.cam = { tc, t0: tc + 0.28, T: T - 0.28, A, E, Tf, hmax: po.hmax, caught, boundary, runs, ro, out: !!ev.wicket, ch, P0, Pt, tA, tP, tT, tR, thr, fl, tSig, six: ev.boundary === 6 };
     }
     function camState(C, u) {
@@ -405,16 +405,16 @@
     function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
     function reviewPanel(t) {
       const R = S.review; if (!R) return; const u = t - R.t0; if (u < 0 || u > R.T) return;
-      const x = 28, y = 100, w = W - 56, h = 262, phase = u < 0.6 ? 0 : u < R.T - 1.3 ? 1 : 2, p = clamp((u - 0.6) / (R.T - 1.9), 0, 1);
+      const x = 22, y = 96, w = W - 44, h = 318, phase = u < 0.6 ? 0 : u < R.T - 1.3 ? 1 : 2, p = clamp((u - 0.6) / (R.T - 1.9), 0, 1);
       ctx.save(); ctx.globalAlpha = clamp(u / 0.2, 0, 1) * clamp((R.T - u) / 0.25, 0, 1);
       roundRect(x, y, w, h, 14); ctx.fillStyle = 'rgba(5,10,20,.93)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#38bdf8'; ctx.stroke();
-      ctx.fillStyle = '#e5e7eb'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'left'; ctx.fillText('THIRD UMPIRE', x + 16, y + 28);
+      ctx.fillStyle = '#e5e7eb'; ctx.font = 'bold 15px system-ui'; ctx.textAlign = 'left'; ctx.fillText(R.drs ? 'DRS REVIEW' : 'THIRD UMPIRE', x + 16, y + 28);
       ctx.fillStyle = Math.floor(u * 2) % 2 ? '#ef4444' : '#7f1d1d'; ctx.beginPath(); ctx.arc(x + 136, y + 23, 5, 0, 7); ctx.fill(); ctx.fillStyle = '#94a3b8'; ctx.font = '11px system-ui'; ctx.fillText('TV REPLAY', x + 146, y + 27);
       /* the two lights: red = out, green = not out */
       const lit = phase === 2, lx = x + w - 84, ly = y + 24;
-      [['#ef4444', 'OUT', true], ['#22c55e', 'NOT OUT', false]].forEach((l, i) => { const on = lit && l[2] === R.out, cx = lx + i * 44; if (on) { const gl = ctx.createRadialGradient(cx, ly, 3, cx, ly, 30); gl.addColorStop(0, l[0]); gl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gl; ctx.fillRect(cx - 32, ly - 32, 64, 64); } ctx.beginPath(); ctx.arc(cx, ly, 11, 0, 7); ctx.fillStyle = on ? l[0] : 'rgba(255,255,255,.08)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = on ? '#fff' : '#334155'; ctx.stroke(); });
+      if (R.kind !== 'boundary') [['#ef4444', 'OUT', true], ['#22c55e', 'NOT OUT', false]].forEach((l, i) => { const on = lit && l[2] === R.out, cx = lx + i * 44; if (on) { const gl = ctx.createRadialGradient(cx, ly, 3, cx, ly, 30); gl.addColorStop(0, l[0]); gl.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = gl; ctx.fillRect(cx - 32, ly - 32, 64, 64); } ctx.beginPath(); ctx.arc(cx, ly, 11, 0, 7); ctx.fillStyle = on ? l[0] : 'rgba(255,255,255,.08)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = on ? '#fff' : '#334155'; ctx.stroke(); });
       /* the replay picture */
-      const gx = x + 16, gy = y + 46, gw = w - 32, gh = 150; ctx.fillStyle = '#0f2a1c'; ctx.fillRect(gx, gy, gw, gh); ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 1; for (let i = 1; i < 6; i++) { ctx.beginPath(); ctx.moveTo(gx, gy + i * gh / 6); ctx.lineTo(gx + gw, gy + i * gh / 6); ctx.stroke(); }
+      const gx = x + 14, gy = y + 48, gw = w - 28, gh = 168; ctx.fillStyle = '#0f2a1c'; ctx.fillRect(gx, gy, gw, gh); ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 1; for (let i = 1; i < 6; i++) { ctx.beginPath(); ctx.moveTo(gx, gy + i * gh / 6); ctx.lineTo(gx + gw, gy + i * gh / 6); ctx.stroke(); }
       const cx0 = gx + gw / 2, line = gy + gh * 0.55;
       const crease = () => { ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(gx + 20, line); ctx.lineTo(gx + gw - 20, line); ctx.stroke(); ctx.fillStyle = '#f5f0dc'; [-1, 0, 1].forEach(i => ctx.fillRect(cx0 + i * 9 - 2, line + 4, 4, 26)); };
       const frame = Math.round(lerp(18, 47, clamp(p * 1.1, 0, 1)));
@@ -426,7 +426,7 @@
         else { ctx.fillStyle = '#e5e7eb'; ctx.beginPath(); ctx.ellipse(bx, line - 6 - reach * 0.4, 16, 6, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#d97706'; ctx.beginPath(); ctx.arc(cx0 + 4, line + 6 - (1 - ease(p)) * 4, 8, 0, 7); ctx.fill(); }
         if (R.kind === 'ro') { const bt = clamp((p - 0.15) / 0.5, 0, 1); ctx.fillStyle = '#e11d48'; ctx.beginPath(); ctx.arc(lerp(cx0 + 90, cx0, bt), lerp(gy + 18, line + 14, bt), 5, 0, 7); ctx.fill(); }
         if (p > 0.72) { ctx.fillStyle = '#facc15'; [-1, 1].forEach(s2 => { ctx.beginPath(); ctx.arc(cx0 + s2 * (7 + (p - 0.72) * 70), line + 2 - Math.sin((p - 0.72) * 9) * 14, 3, 0, 7); ctx.fill(); }); }
-        ctx.fillStyle = '#94a3b8'; ctx.font = '11px system-ui'; ctx.fillText(R.kind === 'ro' ? 'Bat short of the crease line at the moment the bails come off' : 'Foot raised behind the line when the bails are removed', gx + 10, gy + gh - 8);
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '13px system-ui'; ctx.textAlign = 'left'; ctx.fillText(R.kind === 'ro' ? 'Bat short of the crease line at the moment the bails come off' : 'Foot raised behind the line when the bails are removed', gx + 10, gy + gh - 8);
       } else if (R.kind === 'lbw') {
         ctx.strokeStyle = '#bda26a'; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(gx + 20, gy + gh - 28); ctx.lineTo(gx + gw - 20, gy + gh - 28); ctx.stroke();
         const sx = gx + gw - 46, top = gy + gh - 28 - 60; ctx.fillStyle = '#f5f0dc'; [-1, 0, 1].forEach(i => ctx.fillRect(sx + i * 8 - 1.5, top, 3, 60));
@@ -435,13 +435,27 @@
         ctx.setLineDash([5, 4]); ctx.strokeStyle = '#fb7185'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px0, gy + 24); ctx.quadraticCurveTo((px0 + bounceX) / 2, gy + 30, bounceX, gy + gh - 28); ctx.quadraticCurveTo((bounceX + sx) / 2, gy + gh - 70, sx, hitY); ctx.stroke(); ctx.setLineDash([]);
         const bx2 = lerp(px0, sx, bp), by2 = bp < 0.6 ? lerp(gy + 24, gy + gh - 28, Math.pow(bp / 0.6, 1.6)) : lerp(gy + gh - 28, hitY, (bp - 0.6) / 0.4) - Math.sin((bp - 0.6) / 0.4 * Math.PI) * 14;
         ctx.fillStyle = '#e11d48'; ctx.beginPath(); ctx.arc(bx2, by2, 6, 0, 7); ctx.fill();
-        [['PITCHING', 'in line', 0.45], ['IMPACT', 'in line', 0.75], ['WICKETS', 'hitting', 0.95]].forEach((c, i) => { const on = p >= c[2]; ctx.fillStyle = on ? '#22c55e' : '#334155'; ctx.font = 'bold 11px system-ui'; ctx.fillText((on ? '✔ ' : '· ') + c[0] + ' ' + c[1], gx + 10, gy + 18 + i * 15); });
+        [['PITCHING', 'in line', 0.45], ['IMPACT', 'in line', 0.75], ['WICKETS', 'hitting', 0.95]].forEach((c, i) => { const on = p >= c[2], cw = (gw - 12) / 3, cx2 = gx + i * (cw + 6); roundRect(cx2, gy + gh + 8, cw, 34, 8); ctx.fillStyle = on ? 'rgba(34,197,94,.22)' : 'rgba(255,255,255,.06)'; ctx.fill(); ctx.strokeStyle = on ? '#22c55e' : '#334155'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.textAlign = 'center'; ctx.fillStyle = on ? '#86efac' : '#94a3b8'; ctx.font = 'bold 12px system-ui'; ctx.fillText((on ? '✔ ' : '') + c[0], cx2 + cw / 2, gy + gh + 22); ctx.font = '11px system-ui'; ctx.fillText(c[1], cx2 + cw / 2, gy + gh + 36); });
+      } else if (R.kind === 'edge') {   // UltraEdge: a spike in the sound as the ball passes the bat means a touch
+        const base = gy + gh * 0.55; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.beginPath();
+        for (let i = 0; i <= 90; i++) { const xx = gx + 10 + i * (gw - 20) / 90, tt = i / 90, pass = Math.abs(tt - 0.55), spike = R.out && pass < 0.03 ? (1 - pass / 0.03) * 52 : 0, nz = (Math.sin(i * 7.3) + Math.sin(i * 2.1)) * 2.2; if (tt > clamp(p, 0, 1)) break; ctx.lineTo(xx, base - nz - spike); } ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(gx + 10 + (gw - 20) * 0.55, gy + 8); ctx.lineTo(gx + 10 + (gw - 20) * 0.55, gy + gh - 8); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '13px system-ui'; ctx.textAlign = 'left'; ctx.fillText('ULTRAEDGE: does the ball touch the bat?', gx + 10, gy + 20); ctx.font = 'bold 14px system-ui'; ctx.fillStyle = R.out && p > 0.6 ? '#ef4444' : p > 0.6 ? '#22c55e' : '#94a3b8'; ctx.fillText(R.out ? (p > 0.6 ? 'Spike: the ball touched the bat' : 'Listening…') : (p > 0.6 ? 'No spike: no touch' : 'Listening…'), gx + 10, gy + gh - 10);
+      } else if (R.kind === 'catch') {   // was the catch clean? ball in the hands before it touches the grass
+        ctx.fillStyle = '#16341f'; ctx.fillRect(gx, gy + gh - 34, gw, 34); ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.moveTo(gx, gy + gh - 34); ctx.lineTo(gx + gw, gy + gh - 34); ctx.stroke();
+        const hx = gx + gw / 2, by0 = gy + gh - 34 - lerp(70, 22, ease(p)); ctx.fillStyle = '#d9a47a'; [-1, 1].forEach(s2 => { ctx.beginPath(); ctx.ellipse(hx + s2 * 26, by0 + 16, 12, 22, s2 * 0.35, 0, 7); ctx.fill(); }); ctx.fillStyle = '#e11d48'; ctx.beginPath(); ctx.arc(hx, by0 + 6 + (p > 0.5 ? 6 : 0), 8, 0, 7); ctx.fill();
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '13px system-ui'; ctx.textAlign = 'left'; ctx.fillText('Clean catch? Ball under control before it hits the ground', gx + 8, gy + 20);
+      } else if (R.kind === 'boundary') {   // did the ball touch the rope / land inside?
+        const ry = gy + gh * 0.5; ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(gx + 10, ry); ctx.lineTo(gx + gw - 10, ry); ctx.stroke(); ctx.fillStyle = 'rgba(37,129,63,.5)'; ctx.fillRect(gx, ry + 3, gw, gh - (ry - gy) - 3);
+        const bx3 = lerp(gx + 30, gx + gw - 40, ease(clamp(p * 1.2, 0, 1))), by3 = R.six ? ry - 12 - Math.sin(clamp(p * 1.2, 0, 1) * Math.PI) * 50 : ry + 28 - Math.sin(clamp(p * 1.2, 0, 1) * Math.PI) * 8 * 0 + (p > 0.8 ? 0 : 0);
+        ctx.fillStyle = '#e11d48'; ctx.beginPath(); ctx.arc(bx3, R.six ? by3 : ry + 22 - ease(clamp((p - 0.4) / 0.5, 0, 1)) * 0, 7, 0, 7); ctx.fill();
+        ctx.fillStyle = '#cbd5e1'; ctx.font = '13px system-ui'; ctx.textAlign = 'left'; ctx.fillText(R.six ? 'Ball cleared the rope on the full: SIX' : 'Ball crossed the rope along the ground: FOUR', gx + 8, gy + 20);
       } else { crease(); }
       /* caption and verdict */
       ctx.textAlign = 'center';
-      if (phase === 0) { ctx.fillStyle = '#e5e7eb'; ctx.font = 'bold 18px system-ui'; ctx.fillText('Referred to the third umpire', x + w / 2, y + 232); }
-      else if (phase === 1) { ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 18px system-ui'; ctx.fillText('CHECKING' + '.'.repeat(1 + Math.floor(u * 3) % 3), x + w / 2, y + 226); ctx.fillStyle = '#94a3b8'; ctx.font = '11px system-ui'; ctx.fillText('Frame ' + frame + ' / 47 · slow-motion', x + w / 2, y + 246); ctx.fillStyle = '#334155'; ctx.fillRect(x + 40, y + 252, w - 80, 4); ctx.fillStyle = '#38bdf8'; ctx.fillRect(x + 40, y + 252, (w - 80) * p, 4); }
-      else { ctx.fillStyle = R.out ? '#ef4444' : '#22c55e'; ctx.font = 'bold 34px system-ui'; ctx.fillText(R.out ? 'OUT' : 'NOT OUT', x + w / 2, y + 236); }
+      if (phase === 0) { ctx.fillStyle = '#e5e7eb'; ctx.font = 'bold 20px system-ui'; ctx.fillText(R.drs ? 'Player review requested' : 'Referred to the third umpire', x + w / 2, y + 282); }
+      else if (phase === 1) { ctx.fillStyle = '#fbbf24'; ctx.font = 'bold 22px system-ui'; ctx.fillText('CHECKING' + '.'.repeat(1 + Math.floor(u * 3) % 3), x + w / 2, y + 272); ctx.fillStyle = '#94a3b8'; ctx.font = '12px system-ui'; ctx.fillText('Frame ' + frame + ' / 47 · slow-motion', x + w / 2, y + 292); ctx.fillStyle = '#334155'; ctx.fillRect(x + 40, y + 300, w - 80, 5); ctx.fillStyle = '#38bdf8'; ctx.fillRect(x + 40, y + 300, (w - 80) * p, 5); }
+      else { ctx.fillStyle = R.kind === 'boundary' || !R.out ? '#22c55e' : '#ef4444'; ctx.font = 'bold 40px system-ui'; ctx.fillText(R.kind === 'boundary' ? (R.six ? 'SIX CONFIRMED' : 'FOUR CONFIRMED') : R.out ? 'OUT' : (R.drs ? 'NOT OUT: OVERTURNED' : 'NOT OUT'), x + w / 2, y + 296); }
       ctx.restore();
     }
     function freeHitTag(t) {
@@ -460,7 +474,7 @@
         return { bat: { th, psi: S.shot === 'defend' ? 0 : psi, hy: low ? 0.62 : undefined }, lean: 0.12 * Math.sin(s * Math.PI) + (low ? 0.2 : 0) };
       }
       if ((S.mode === 'bat' || S.mode === 'batwait' || S.rp) && S.ballInFlight) return { bat: { th: -1.5, psi: 0 }, lean: 0.03 };
-      return { bat: { th: 0.25 + 0.04 * Math.sin(t * 2.2), psi: 0, hy: 0.98 } };
+      return { bat: { th: -0.55 + 0.04 * Math.sin(t * 2.2), psi: 0, hy: 0.92, reach: 0 } };   // stance: bat held out behind the feet where the camera sees it
     }
     function render3(t) {
       const bat = S.view === 'bat', RX = S.react, ru = RX ? t - RX.t0 : -1, appeal = !!(RX && RX.out && ru > 0.15), signalAt = RX && RX.signalAt != null ? RX.signalAt : RX && RX.lbw ? 1.0 : 0.3, acts = [];
@@ -508,7 +522,7 @@
       acts.push({ key: 'keeper', role: 'keeper', x: 0.1, z: -2.2, yaw: 0, pose: kps, col: S.fieldColor || '#f59e0b', trim: '#fff', num: 1, look: lookOf('keeper' + (S.bowler.name || '')) });
       const bps = C.out && u > C.Tf * 0.6 ? { aL: -up3, aR: up3, jump: 0.14 * Math.abs(Math.sin(u * 9)) } : C.boundary && u > C.Tf * 0.6 ? { aL: -0.7, aR: 0.7, lean: 0.06 } : { aL: 0.15, aR: -0.15 };
       acts.push({ key: 'bowler', role: 'bowler', x: BOWLER_AT[0], z: BOWLER_AT[1] + 0.2, yaw: Math.PI, pose: bps, col: S.bowler.color, trim: '#fff', num: 7, name: S.bowler.name, look: lookOf(S.bowler.name) });
-      const upm = (key, x, z, sq) => { const ps = {}; if (C.ro && u >= C.tR + 0.3) { ps.sag = true; ps.aL = 1.45; ps.aR = 1.45; } else if (C.tSig != null && u >= C.tSig) { if (C.out) { if (!sq) { ps.aR = Math.PI * 0.97; ps.aL = 0.05; } } else if (C.six) { ps.aL = -Math.PI * 0.95; ps.aR = Math.PI * 0.95; } else { ps.aR = 1.45 + Math.sin((u - C.tSig) * 11) * 0.5; ps.aL = 0.05; } } acts.push({ key, role: 'ump', x, z, yaw: yawOf(-x, 10 - z), pose: ps, col: '#f1f5f9', look: lookOf(key) }); };
+      const upm = (key, x, z, sq) => { const ps = {}; if (C.tSig != null && u >= C.tSig) { if (C.out) { if (!sq) { ps.aR = Math.PI * 0.97; ps.aL = 0.05; } } else if (C.six) { ps.aL = -Math.PI * 0.95; ps.aR = Math.PI * 0.95; } else { ps.aR = 1.45 + Math.sin((u - C.tSig) * 11) * 0.5; ps.aL = 0.05; } } acts.push({ key, role: 'ump', x, z, yaw: yawOf(-x, 10 - z), pose: ps, col: '#f1f5f9', look: lookOf(key) }); };
       upm('u1', 1.8, PL + 1.2, false); upm('u2', -32, 2, true);
       const ends = [0, PL], comp = clamp(Math.floor((u - 0.45) / 1.2), 0, C.runs), part = comp < C.runs && u > 0.45 ? clamp(((u - 0.45) - comp * 1.2) / 1.0, 0, 1) : 0;
       [0, 1].forEach(j => {
@@ -733,10 +747,9 @@
         S.react = { t0: d.tRel + d.tHit, out: !!ev.wicket, kind, boundary: ev.boundary || 0, wide: extra === 'w', nb: extra === 'nb', bye: extra === 'b', lb: extra === 'lb', lbw: !!lbw, freeHit: !!S.freeHit };
         S.cam = null; if (kind === 'hit') setupCam(d, S.post, runs, !!caught, ev, out, d.tRel + d.tHit);
         S.review = null;
-        if (ev.wicket && (/^run out/i.test(out) || /^st /i.test(out) || /^lbw/i.test(out))) {   // close decisions go upstairs to the third umpire
-          const rk = /^run out/i.test(out) ? 'ro' : /^st /i.test(out) ? 'st' : 'lbw', t0 = S.cam ? S.cam.t0 + S.cam.T : d.tRel + d.tHit + 1.0;
-          S.review = { t0, T: 4.0, kind: rk, out: true }; S.react.signalAt = t0 + 4.0 - S.react.t0;
-        }
+        /* the third umpire is only called for a catch that needs checking or a boundary check (DRS is requested by the user, see offerReplay) */
+        const rkind = ev.wicket && /^c /i.test(out) && Math.random() < 0.3 ? 'catch' : !ev.wicket && ev.boundary && Math.random() < 0.15 ? 'boundary' : null;
+        if (rkind) { const t0 = S.cam ? S.cam.t0 + S.cam.T : d.tRel + d.tHit + 1.0; S.review = { t0, T: 3.8, kind: rkind, out: !!ev.wicket, six: ev.boundary === 6 }; if (ev.wicket) S.react.signalAt = t0 + 3.8 - S.react.t0; }
         if (kind === 'bowled') S.stumpHit = 1;
         const tag = kind === 'hit' ? ' ' + region(dir) : '';
         const big = ev.wicket ? 'OUT!' : ev.boundary === 6 ? 'SIX!' : ev.boundary === 4 ? 'FOUR!' : extra === 'w' ? 'WIDE' : extra === 'nb' ? 'NO BALL' : extra === 'b' ? 'BYE' : extra === 'lb' ? 'LEG BYE' : runs > 0 ? runs + (runs > 1 ? ' RUNS' : ' RUN') : 'DOT BALL';
@@ -748,16 +761,34 @@
       });
     }
     /* slow-motion replay from the opposite camera, then Continue */
-    function offerReplay() {
+    function offerReplay(drs) {
       return new Promise(res => {
         const stopRp = () => { if (S.rp) { clearTimeout(S.rp.timer); S.rp = null; } if (S.rv) { S.view = S.rv; S.rv = null; } };
-        const show = () => { ctl.innerHTML = '<div class="row" style="justify-content:center"><button id="rp">▶ Replay (slow-mo, other angle)</button><button class="pri" id="rc">Continue</button></div>'; ctl.querySelector('#rp').onclick = replay; ctl.querySelector('#rc').onclick = () => { stopRp(); ctl.innerHTML = ''; res(); }; };
+        let show = () => { ctl.innerHTML = '<div class="row" style="justify-content:center"><button id="rp">▶ Replay (slow-mo, other angle)</button><button class="pri" id="rc">Continue</button></div>'; ctl.querySelector('#rp').onclick = replay; ctl.querySelector('#rc').onclick = () => { stopRp(); ctl.innerHTML = ''; res(); }; };
         const replay = () => {
           if (!S.d) return; stopRp(); S.rv = S.view; S.view = S.view === 'bat' ? 'bowl' : 'bat';
           const g0 = S.bowlStart - 0.4, rate = 0.5, T = (S.d.tRel + S.d.tHit + ((S.post && S.post.T) || 1) + 0.8 - g0) / rate;
           S.rp = { wall0: now(), game0: g0, rate, timer: setTimeout(() => { stopRp(); show(); }, T * 1000) }; ctl.innerHTML = '<div class="mut small" style="text-align:center">REPLAY (slow motion)…</div>';
         };
-        show();
+        const origShow = show;
+        const showAll = () => {
+          origShow();
+          if (drs && !drs.used) {
+            const b = document.createElement('button'); b.id = 'rd'; b.textContent = '★ Review this decision, DRS (' + drs.left + ' left)'; b.className = 'pri'; b.style.marginLeft = '6px'; ctl.querySelector('.row').insertBefore(b, ctl.querySelector('#rp')); const hint = document.createElement('div'); hint.className = 'mut small'; hint.style.cssText = 'text-align:center;margin-top:6px'; hint.textContent = 'You were given out. Ask the third umpire to check: if the decision is wrong the batter stays in; if it is right you lose a review.'; ctl.appendChild(hint);
+            b.onclick = () => {
+              drs.used = true; const r = drs.go(); if (!r) { showAll(); return; }
+              ctl.innerHTML = '<div class="mut small" style="text-align:center">DRS review: checking with the third umpire…</div>';
+              const t0 = now() + 0.15; S.review = { t0, T: 4.4, kind: drs.kind === 'ct' ? 'edge' : drs.kind, out: !r.overturned, drs: true }; drs.result = r;
+              setTimeout(() => {
+                if (r.overturned) { S.react = null; S.banner = { big: 'NOT OUT', small: 'Decision overturned · ' + r.left + ' review' + (r.left === 1 ? '' : 's') + ' left', color: '#22c55e' }; S.tbanner = now(); S.post = null; S.swing = null; S.stumpHit = null; }
+                else { S.banner = { big: 'OUT', small: 'Decision stands · ' + r.left + ' review' + (r.left === 1 ? '' : 's') + ' left', color: '#ef4444' }; S.tbanner = now(); }
+                S.review = null; showAll();
+              }, 4600);
+            };
+          }
+        };
+        show = showAll;
+        showAll();
       });
     }
     function setTq(q) { S.lastTq = q; }

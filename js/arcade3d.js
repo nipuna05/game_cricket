@@ -70,7 +70,7 @@
     function makeFigure() {
       const g = new T.Group(), P = {}, M = {};
       ['shirt', 'sleeve', 'pants', 'skin', 'hair', 'shoe', 'pad', 'glove', 'helmet', 'cap', 'wood', 'grip', 'trim', 'dark', 'white'].forEach(k => M[k] = lam(0xffffff));
-      M.shoe.color.set(0x0f172a); M.pad.color.set(0xf8fafc); M.glove.color.set(0xf8fafc); M.helmet.color.set(0x1e3a8a); M.wood.color.set(0xe3c58d); M.grip.color.set(0x1f2937); M.dark.color.set(0x0b0f17); M.white.color.set(0xf4f6f8); M.pants.color.set(0xeef0f3);
+      M.shoe.color.set(0x0f172a); M.pad.color.set(0xf8fafc); M.glove.color.set(0xf8fafc); M.helmet.color.set(0x1e3a8a); M.wood.color.set(0xf0d9a5); M.wood.emissive = new T.Color(0x3a2a10); M.grip.color.set(0x1f2937); M.dark.color.set(0x0b0f17); M.white.color.set(0xf4f6f8); M.pants.color.set(0xeef0f3);
       const mk = (geo, mat) => { const m = new T.Mesh(geo, mat); g.add(m); return m; };
       P.torso = mk(shared.cyl, M.shirt); P.pelvis = mk(shared.cyl1, M.pants); P.neck = mk(shared.cyl1, M.skin);
       ['L', 'R'].forEach(k => { P['th' + k] = mk(shared.cyl, M.pants); P['sh' + k] = mk(shared.cyl, M.pants); P['pad' + k] = mk(shared.box, M.pad); P['foot' + k] = mk(shared.box, M.shoe); P['ua' + k] = mk(shared.cyl, M.sleeve); P['fa' + k] = mk(shared.cyl, M.skin); P['hand' + k] = mk(shared.sph, M.skin); P['kn' + k] = mk(shared.sph, M.pad); });
@@ -145,7 +145,7 @@
         const b = ps.bat, D = V(-Math.sin(b.psi), 0, Math.cos(b.psi)).normalize(), th = b.th, bd = D.clone().multiplyScalar(Math.sin(th)).add(V(0, -Math.cos(th), 0)).normalize();
         const hy = b.hy != null ? b.hy : lerp(0.95, 1.4, clamp((Math.abs(th) - 0.3) / 1.8, 0, 1));
         const G = root.clone().add(V(0, hy, 0)).add(D.clone().multiplyScalar(b.reach != null ? b.reach : 0.26 * Math.sin(th * 0.5))).add(f.clone().multiplyScalar(0.12)).add(r.clone().multiplyScalar(0.04));
-        hands.R = G; hands.L = G.clone().sub(bd.clone().multiplyScalar(0.11)); batInfo = { G, top: hands.L, bd, th };
+        hands.R = G; hands.L = G.clone().sub(bd.clone().multiplyScalar(0.11)); batInfo = { G, top: hands.L, bd, th, D };
       }
       ['L', 'R'].forEach(k => {
         const s = k === 'L' ? -1 : 1, S = k === 'L' ? SL : SR; let hand = hands[k];
@@ -160,11 +160,11 @@
       });
       /* bat mesh from the hands along the swing direction */
       if (batInfo) {
-        const { top, bd } = batInfo, ref = Math.abs(bd.z) > 0.9 ? V(1, 0, 0) : V(0, 0, 1), xa = bd.clone().cross(ref).normalize(), za = xa.clone().cross(bd).normalize(), origin = hands.pR.clone().add(hands.pL).multiplyScalar(0.5);
+        const { top, bd, D: SD } = batInfo, xa0 = bd.clone().cross(SD), xa = (xa0.lengthSq() < 0.02 ? V(1, 0, 0).cross(bd) : xa0).normalize(), za = xa.clone().cross(bd).normalize(), origin = hands.pR.clone().add(hands.pL).multiplyScalar(0.5);
         const hand0 = origin.clone().sub(bd.clone().multiplyScalar(0.1)), hEnd = hand0.clone().add(bd.clone().multiplyScalar(0.34)), bEnd = hEnd.clone().add(bd.clone().multiplyScalar(0.58));
         P.bat.visible = true; P.bat.matrix.identity(); P.bat.matrixAutoUpdate = false;
-        seg(P.handle, hand0, hEnd, 0.017); seg(P.blade, hEnd.clone().add(bd.clone().multiplyScalar(0.08)), bEnd, 0.055, 0.019);
-        setBasis(P.shoulder, hEnd.clone().add(bd.clone().multiplyScalar(0.04)), xa.clone().multiplyScalar(0.045), bd.clone().multiplyScalar(0.1), za.clone().multiplyScalar(0.017));
+        seg(P.handle, hand0, hEnd, 0.02); setBasis(P.blade, hEnd.clone().add(bd.clone().multiplyScalar(0.35)), xa.clone().multiplyScalar(0.075), bd.clone().multiplyScalar(0.58), za.clone().multiplyScalar(0.027));
+        setBasis(P.shoulder, hEnd.clone().add(bd.clone().multiplyScalar(0.04)), xa.clone().multiplyScalar(0.06), bd.clone().multiplyScalar(0.12), za.clone().multiplyScalar(0.022));
         U.batTip = bEnd;
       } else if (bat) P.bat.visible = false;
       /* ball in the bowler's hand until release */

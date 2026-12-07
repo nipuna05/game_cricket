@@ -274,6 +274,8 @@
       const ptAllowed = f.test ? 99 : Math.max(0, f.overs - mains * f.maxBowler);
       let ptUsed = 0; Object.values(inn.bowl).forEach(b => { if (partTimer(b.p)) ptUsed += b.balls / 6; });
       const frontline3 = inn.fielders.filter(isBowler).sort((a, b) => (b.bowl + (b.death ? 20 : 0)) - (a.bowl + (a.death ? 20 : 0))).slice(0, 3).map(p => p.id);
+      /* the 'save for the death' penalties only apply while another main bowler is free; never hand the overs to part-timers instead */
+      const altMain = cand.some(p => !partTimer(p) && !p.death && !frontline3.includes(p.id));
       let best = null, bs = -1e9;
       cand.forEach(p => {
         const bb = inn.bowl[p.id] ? inn.bowl[p.id].balls : 0;
@@ -301,11 +303,11 @@
         if (threat && !crit && !partTimer(p)) s += clamp((p.bowl - 60) * 0.25, -3, 6);
         if (p.death && !f.test) {   // death specialist: little early, a lot at the end
           const lf2 = f.overs - over, endPhase = lf2 <= (f.overs >= 40 ? 10 : 4), oversDone = bb / 6;
-          if (!endPhase && !crit) s -= oversDone >= (f.overs >= 40 ? 3 : 1) + (threat ? 1 : 0) ? 40 : (over < f.pp ? 20 : 8);
+          if (!endPhase && !crit && altMain) s -= oversDone >= (f.overs >= 40 ? 3 : 1) + (threat ? 1 : 0) ? 40 : (over < f.pp ? 20 : 8);
           else s += 14;
         }
         // save the best bowlers' last overs for the finish: part-timers and the 4th/5th bowlers fill the middle
-        if (!f.test && !crit) { const q2 = f.maxBowler - bb / 6, lf = f.overs - over; if (lf > (f.overs >= 40 ? 8 : 4) && frontline3.includes(p.id) && q2 <= (f.overs >= 40 ? 2 : 1)) s -= 30; }
+        if (!f.test && !crit) { const q2 = f.maxBowler - bb / 6, lf = f.overs - over; if (altMain && lf > (f.overs >= 40 ? 8 : 4) && frontline3.includes(p.id) && q2 <= (f.overs >= 40 ? 2 : 1)) s -= 30; }
         if (crit) s = this.bowlEff(inn, p) + (this.r() - 0.5) * 3 + clamp((p.bowl - 60) * 0.6, -12, 14) - (partTimer(p) ? 30 : 0) + (p.death ? 8 : 0);
         if (s > bs) { bs = s; best = p; }
       });

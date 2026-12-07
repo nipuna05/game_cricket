@@ -10,6 +10,10 @@
   const region = d => { d = d * 180 / Math.PI; return d < -55 ? 'square leg' : d < -25 ? 'midwicket' : d < -8 ? 'mid-on' : d <= 8 ? 'straight' : d <= 25 ? 'mid-off' : d <= 55 ? 'cover' : 'point'; };
   const timingName = q => q >= 0.85 ? 'Perfect timing!' : q >= 0.55 ? 'Good timing' : q >= 0.3 ? 'Mistimed' : 'Missed it';
 
+  /* bowling choices: speed (by bowler type), length and line presets */
+  const SPEEDS = { f: [['Slow-medium', 0.86], ['Fast-medium', 0.95], ['Fast', 1.04], ['Express', 1.12]], m: [['Slow', 0.88], ['Medium', 0.96], ['Brisk', 1.04], ['Quick', 1.1]], s: [['Loopy', 0.86], ['Normal', 1], ['Quick', 1.08], ['Darted', 1.15]] };
+  const LENGTHS = [['Yorker', 1.6], ['Full', 3.4], ['Good', 6], ['Short', 8], ['Bouncer', 9.5]];
+  const LINES = [['Wide left', -1.2], ['Left stump', -0.55], ['Middle', 0], ['Right stump', 0.55], ['Wide right', 1.2]];
   /* named strokes: pressing the key (or button) sets direction + shot and swings at once, so the timing is the key press */
   const STROKES = [
     ['a', 'Defend', 0, 'defend'], ['s', 'Straight drive', 0, 'attack'], ['d', 'Cover drive', 35, 'attack'], ['f', 'Square cut', 65, 'attack'],
@@ -242,6 +246,7 @@
         if (e.key === 'ArrowRight') { S.target.x = clamp(S.target.x + 0.1, -1.4, 1.4); e.preventDefault(); }
         if (e.key === 'ArrowUp') { S.target.z = clamp(S.target.z + 0.4, 1, 12); e.preventDefault(); }
         if (e.key === 'ArrowDown') { S.target.z = clamp(S.target.z - 0.4, 1, 12); e.preventDefault(); }
+        if (/^[1-4]$/.test(e.key)) { const sps = SPEEDS[S.bowlNeed.bowler.type] || SPEEDS.f, i = +e.key - 1; if (sps[i]) { S.spdI = i; S.spd = sps[i][1]; const b = ctl.querySelector('[data-spd="' + i + '"]'); if (b) ctl.querySelectorAll('[data-spd]').forEach(x => x.classList.toggle('pri', x === b)); } }
         if (e.key === ' ') { e.preventDefault(); startBowl(); }
       } else if (S.mode === 'bowlwait' && e.key === ' ') { e.preventDefault(); releaseNow(); }
     };
@@ -267,16 +272,26 @@
       ctl.querySelector('#aswing').onclick = () => swing();
     }
     function bowlControls(opts) {
-      ctl.innerHTML = `<div class="row" style="justify-content:center">${opts.map(k => `<button data-del="${k}" class="${k === S.delivery ? 'pri' : ''}">${DNAME[k] || k}</button>`).join('')}</div>
+      const sps = SPEEDS[S.bowlNeed && S.bowlNeed.bowler.type] || SPEEDS.f; if (S.spdI == null || S.spdI >= sps.length) S.spdI = 1; S.spd = sps[S.spdI][1];
+      const btn = (a, v, on, lbl) => `<button ${a}="${v}" class="${on ? 'pri' : ''}" style="padding:4px 8px;font-size:12px">${lbl}</button>`;
+      ctl.innerHTML = `<div class="row" style="justify-content:center;gap:4px"><span class="mut small">Variation</span>${opts.map(k => btn('data-del', k, k === S.delivery, DNAME[k] || k)).join('')}</div>
+        <div class="row" style="justify-content:center;margin-top:4px;gap:4px"><span class="mut small">Speed (1-4)</span>${sps.map((x, i) => btn('data-spd', i, i === S.spdI, (i + 1) + ' ' + x[0])).join('')}</div>
+        <div class="row" style="justify-content:center;margin-top:4px;gap:4px"><span class="mut small">Length</span>${LENGTHS.map(x => btn('data-len', x[1], Math.abs(S.target.z - x[1]) < 0.6, x[0])).join('')}</div>
+        <div class="row" style="justify-content:center;margin-top:4px;gap:4px"><span class="mut small">Line</span>${LINES.map(x => btn('data-line', x[1], Math.abs(S.target.x - x[1]) < 0.3, x[0])).join('')}</div>
         <div class="row" style="justify-content:center;margin-top:6px"><button class="pri" id="abowl" style="min-width:140px">BOWL (space)</button></div>
-        <div class="mut small" style="text-align:center;margin-top:4px">Choose the delivery, aim the yellow marker (tap the pitch or use arrow keys), press BOWL, then stop the marker in the green zone at release for accuracy.</div>`;
-      ctl.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { S.delivery = b.dataset.del; S.target.z = IDEAL[S.delivery] || 6; ctl.querySelectorAll('[data-del]').forEach(x => x.classList.toggle('pri', x === b)); });
+        <div class="mut small" style="text-align:center;margin-top:4px">Choose the variation, speed, length and line (or drag the yellow marker / arrow keys), press BOWL, then stop the marker in the green zone at release. Faster balls take more wickets but are harder to keep straight.</div>`;
+      const mark = (sel, on) => ctl.querySelectorAll(sel).forEach(x => x.classList.toggle('pri', on(x)));
+      S.refreshBowl = () => { mark('[data-len]', x => Math.abs(S.target.z - +x.dataset.len) < 0.6); mark('[data-line]', x => Math.abs(S.target.x - +x.dataset.line) < 0.3); };
+      ctl.querySelectorAll('[data-spd]').forEach(b => b.onclick = () => { S.spdI = +b.dataset.spd; S.spd = sps[S.spdI][1]; mark('[data-spd]', x => x === b); });
+      ctl.querySelectorAll('[data-len]').forEach(b => b.onclick = () => { S.target.z = +b.dataset.len; S.refreshBowl(); });
+      ctl.querySelectorAll('[data-line]').forEach(b => b.onclick = () => { S.target.x = +b.dataset.line; S.refreshBowl(); });
+      ctl.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { S.delivery = b.dataset.del; S.target.z = IDEAL[S.delivery] || 6; ctl.querySelectorAll('[data-del]').forEach(x => x.classList.toggle('pri', x === b)); S.refreshBowl(); });
       ctl.querySelector('#abowl').onclick = () => startBowl();
     }
 
     /* ---------- delivery planning ---------- */
     function plan(type, del, tx, tz, accJitter) {
-      const sp = (SPEED[type] || 17) * (del === 'slower' ? 0.78 : del === 'yorker' ? 1.08 : del === 'bouncer' ? 1.04 : 1);
+      const sp = (SPEED[type] || 17) * (S.spd || 1) * (del === 'slower' ? 0.78 : del === 'yorker' ? 1.08 : del === 'bouncer' ? 1.04 : 1);
       const rel = { x: 0.35, y: 2.15, z: PL - 1.0 }, zB = 1.2 + tz, xB = tx + (Math.random() - 0.5) * accJitter, spin = type === 's' ? (Math.random() < 0.5 ? -0.3 : 0.3) : 0.06 * (Math.random() - 0.5);
       const hitH = clamp(lerp(0.12, 1.5, (tz - 1) / 9), 0.1, 1.6), tB = (rel.z - zB) / sp, tHit = tB + (zB - 1.0) / (sp * 0.8);
       return { rel, zB, xB, xHit: clamp(xB * 0.55 + spin, -0.5, 0.6), hitH, tB, tHit, tRel: 0, runDur: type === 's' ? 1.1 : 1.5 };
@@ -327,7 +342,7 @@
       const d = plan(need.bowler.type, del, S.target.x, S.target.z, (1 - acc) * 1.6); S.d = d;
       // keep the run-up in step: release when the bowler's arm comes over (u = 0.9)
       const elapsed = now() - S.bowlStart; d.runDur = Math.max(0.5, elapsed / 0.9); d.tRel = S.bowlStart + elapsed; S.planned = null;
-      S.resolve = null; const out = { delivery: del, acc, meterQ, len: S.target.z, line: S.target.x };
+      S.resolve = null; const out = { delivery: del, acc, meterQ, len: S.target.z, line: S.target.x, speed: S.spd || 1 };
       S.bowlResolve(out); S.bowlResolve = null;
     }
 

@@ -341,7 +341,12 @@
       if (this.focus && !inn.superOver) {
         const fo = this.focus;
         if (fo.bat && inn.bi === 0 && (fo.all || sp.id === fo.id)) { if (ctl.shot && SHOTS[ctl.shot]) shot = ctl.shot; if (typeof ctl.tq === 'number') tm = skillMods(ctl.tq, 'bat'); }
-        if (fo.bowl && inn.bi === 1 && (fo.all || bp.id === fo.id)) { if (ctl.delivery && DELIVERIES[ctl.delivery] && DELIVERIES[ctl.delivery].types.indexOf(bp.type) >= 0) del = ctl.delivery; if (typeof ctl.acc === 'number') tm = skillMods(ctl.acc, 'bowl'); }
+        if (fo.bowl && inn.bi === 1 && (fo.all || bp.id === fo.id)) { if (ctl.delivery && DELIVERIES[ctl.delivery] && DELIVERIES[ctl.delivery].types.indexOf(bp.type) >= 0) del = ctl.delivery; if (typeof ctl.acc === 'number') tm = skillMods(ctl.acc, 'bowl');
+          /* the bowler's chosen pace, line and length: pace takes wickets but strays; wide of the stumps is safe to leave, the middle is hittable */
+          tm = Object.assign({}, tm); const mu = (k, v) => { tm[k] = (tm[k] || 1) * v; };
+          if (typeof ctl.speed === 'number') { const d = ctl.speed - 1; mu('wk', 1 + d * 1.1); mu('w6', 1 - d * 0.4); mu('w4', 1 + d * 0.7); mu('wide', 1 + Math.max(0, d) * 4); mu('nb', 1 + Math.max(0, d) * 3); }
+          if (typeof ctl.line === 'number') { const a = Math.abs(ctl.line); if (a < 0.3) { mu('wk', 1.08); mu('w4', 1.06); mu('w1', 1.05); } else if (a <= 0.9) { mu('wk', 1.1); mu('w0', 1.1); mu('w4', 0.95); } else { mu('wide', 2.2); mu('w0', 1.2); mu('wk', 0.8); mu('w4', 0.85); } }
+        }
       }
       const fld = FIELDS[inn.field || 'balanced'], dl = del ? DELIVERIES[del] : {}, sh = shot ? SHOTS[shot] : {};
       const mod = k => (fld[k] || 1) * (dl[k] || 1) * (sh[k] || 1) * (tm[k] || 1);

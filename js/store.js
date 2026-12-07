@@ -116,11 +116,13 @@
     const bt = top(L.filter(x => x.balls > 0), x => x.runs * 1000 - x.balls);
     const bwl = top(L.filter(x => x.bb > 0), x => x.w * 1000 - x.br);
     const fl = top(L.filter(x => x.fld > 0), x => x.fld * 1000 + x.pts);
-    const s6 = top(L.filter(x => x.s6 > 0), x => x.s6 * 1000 + x.runs), s4 = top(L.filter(x => x.f4 > 0), x => x.f4 * 1000 + x.runs);
+    // most sixes / fours: needs at least 2, and players who tie share the award
+    const most = (key, min) => { const mx = Math.max.apply(null, L.map(x => x[key])); return mx >= min ? L.filter(x => x[key] === mx) : []; };
+    const s6 = most('s6', 2), s4 = most('f4', 2);
     const pm = top(L, x => x.pts);
     const desc = x => [x.balls ? x.runs + ' (' + x.balls + ')' : '', x.bb ? x.w + '/' + x.br : '', x.fld ? x.fld + ' dismissal' + (x.fld > 1 ? 's' : '') : ''].filter(Boolean).join(' · ');
     return [mk('potm', pm, desc(pm)), bt && mk('mbat', bt, bt.runs + ' (' + bt.balls + ')' + (bt.s6 ? ', ' + bt.s6 + ' sixes' : '')), bwl && mk('mbowl', bwl, bwl.w + '/' + bwl.br + ' in ' + overStrS(bwl.bb) + ' ov'),
-      fl && mk('mfld', fl, fl.fld + ' dismissal' + (fl.fld > 1 ? 's' : '')), s6 && mk('m6', s6, s6.s6 + ' sixes'), s4 && mk('m4', s4, s4.f4 + ' fours')].filter(Boolean);
+      fl && mk('mfld', fl, fl.fld + ' dismissal' + (fl.fld > 1 ? 's' : ''))].concat(s6.map(x => mk('m6', x, x.s6 + ' sixes' + (s6.length > 1 ? ' (shared)' : ''))), s4.map(x => mk('m4', x, x.f4 + ' fours' + (s4.length > 1 ? ' (shared)' : '')))).filter(Boolean);
   }
   const overStrS = b => Math.floor(b / 6) + (b % 6 ? '.' + (b % 6) : '');
   /* store each award on the player's own record (C.players[id].aw) */

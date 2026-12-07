@@ -43,7 +43,10 @@
     const povBtn = document.createElement('button'); povBtn.type = 'button'; povBtn.className = 'btn ghost'; povBtn.style.cssText = fsBtn.style.cssText; povBtn.style.display = R3 ? 'inline-block' : 'none';
     const povTxt = () => { povBtn.textContent = S.pov ? '👁 Back to bowler view' : '👁 Batter view (bowling)'; }; povBtn.textContent = '👁 Batter view (bowling)';
     povBtn.onclick = () => { S.pov = !S.pov; povTxt(); };
-    fsBtn.style.display = 'inline-block'; fsBtn.style.margin = '6px 4px 0'; povBtn.style.margin = '6px 4px 0'; const bar = document.createElement('div'); bar.style.textAlign = 'center'; box.insertBefore(bar, box.firstChild); bar.appendChild(fsBtn); bar.appendChild(povBtn);
+    const muteBtn = document.createElement('button'); muteBtn.type = 'button'; muteBtn.className = 'btn ghost'; muteBtn.style.cssText = fsBtn.style.cssText;
+    const muteTxt = () => { muteBtn.textContent = root.CricketSound && root.CricketSound.muted ? '🔇 Sound off' : '🔊 Sound on'; }; muteTxt(); muteBtn.style.display = root.CricketSound ? 'inline-block' : 'none';
+    muteBtn.onclick = () => { if (root.CricketSound) { root.CricketSound.setMuted(!root.CricketSound.muted); muteTxt(); } };
+    fsBtn.style.display = 'inline-block'; fsBtn.style.margin = '6px 4px 0'; povBtn.style.margin = '6px 4px 0'; const bar = document.createElement('div'); bar.style.textAlign = 'center'; box.insertBefore(bar, box.firstChild); bar.appendChild(fsBtn); bar.appendChild(povBtn); bar.appendChild(muteBtn); muteBtn.style.margin = '6px 4px 0';
     if (!(box.requestFullscreen || box.webkitRequestFullscreen)) fsBtn.style.display = 'none';
     document.addEventListener('fullscreenchange', fitFs); document.addEventListener('webkitfullscreenchange', fitFs); root.addEventListener('resize', fitFs);
     const crowd = []; for (let i = 0; i < 420; i++) crowd.push([Math.random() * W, HY - 8 - Math.random() * 112, ['#e5e7eb', '#f59e0b', '#38bdf8', '#ef4444', '#a3e635', '#c084fc'][i % 6]]);
@@ -562,9 +565,29 @@
       const rv = S.view; if (S.pov && rv === 'bowl' && R3) S.view = 'bat';
       try { frame0(); } finally { S.view = rv; }
     }
+    /* sound effects, driven by the same clock as the animation (not played in slow-motion replays) */
+    function sfx(t) {
+      const SN = root.CricketSound; if (!SN || SN.muted || S.rp) return; const d = S.d; if (!d) return;
+      if (S._sd !== d) { S._sd = d; S._sf = {}; S._sb = null; } const f = S._sf, tr = d.tRel;
+      if (!f.rel && t >= tr) { f.rel = 1; SN.whoosh(); }
+      if (!f.b && t >= tr + d.tB) { f.b = 1; SN.bounce(); }
+      if (!f.h && t >= tr + d.tHit) {
+        const p = S.post; if (p || t > tr + d.tHit + 0.3) {
+          f.h = 1; const k = p ? p.kind : 'pass';
+          if (k === 'hit') SN.bat(Math.max(0.3, Math.min(1, (p.dist || 20) / 60))); else if (k === 'bowled') SN.stumps(); else if (k === 'pad') SN.pad(); else SN.glove();
+          if (S.react && S.react.out) { SN.appeal(); setTimeout(() => SN.finger(), 700); }
+        }
+      }
+      if (S.review && !f.rv && t >= S.review.t0) { f.rv = 1; SN.beep(); }
+      if (S.banner && S._sb !== S.banner && S.tbanner != null && t >= S.tbanner - 0.1 && f.h) {
+        S._sb = S.banner; const b = S.banner.big || '';
+        if (b === 'SIX!') SN.crowd(3); else if (b === 'FOUR!') SN.crowd(2); else if (b === 'OUT!') SN.crowd(3);
+        else if (b === 'OUT') { SN.verdictOut(); SN.crowd(2); } else if (b === 'NOT OUT') SN.verdictNotOut(); else if (/RUN/.test(b)) SN.clap();
+      }
+    }
     function frame0() {
       if (dead || !box.isConnected) { dead = true; return; }
-      const t = tnow(); ctx.clearRect(0, 0, W, H); ctx.save();
+      const t = tnow(); sfx(t); ctx.clearRect(0, 0, W, H); ctx.save();
       if (S.banner && !S.rp && S.banner.big && /^(OUT!|SIX!|FOUR!)$/.test(S.banner.big)) { const ag = t - S.tbanner; if (ag > 0 && ag < 0.35) { const m = (1 - ag / 0.35) * (S.banner.big === 'OUT!' ? 7 : 4); ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m); } }   // screen shake
       if (S.cam && t >= S.cam.t0 && t < S.cam.t0 + S.cam.T) {   // ball cam: follow the ball, the fielders, the throw
         if (R3) renderCam3(t); else drawCam(t); ctx.restore();

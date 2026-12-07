@@ -152,7 +152,7 @@
       /* match-day form swing for each side; volatile teams (e.g. Sri Lanka) swing much more, so they can beat anyone or lose to anyone */
       this.swing = [o.teamA, o.teamB].map(t => (this.rng() - 0.5) * (t && t.volatile ? 24 : 12));
       this.hot = [o.teamA, o.teamB].map(t => !!(t && t.volatile) && this.rng() < 0.10);   // a 'hot day' for a volatile side: capable of a record chase
-      this.rainLost = this.fmt.test && this.rng() < 0.6 ? Math.floor(this.rng() * 150) * 6 : 0;
+      this.rainLost = this.fmt.test && this.rng() < 0.4 ? Math.floor(Math.pow(this.rng(), 2) * 70) * 6 : 0;   // weather / bad light: usually 0-30 overs, rarely up to 70
       this.stats = { catches: {}, stumpings: {}, runouts: {} };
     }
     r() { return this.rng(); }
@@ -619,7 +619,8 @@
       if (why === 'time' || this.ballsLeftTest() <= 0) {
         // time up: check if chase succeeded at the last ball
         if (idx === 3 && inn.runs >= inn.target) return this.finish(bi, nm(bi) + ' won by ' + (10 - inn.wkts) + ' wickets');
-        return this.finish(null, 'Match drawn');
+        const wl = Math.round(this.rainLost / 6);
+        return this.finish(null, 'Match drawn' + (wl >= 5 ? ' (' + wl + ' overs lost to rain and bad light)' : ''));
       }
       if (idx === 0) return void this.newInnings(oi);
       if (idx === 1) {

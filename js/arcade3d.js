@@ -194,6 +194,8 @@
       if (view === 'cam') {
         const c = info.cam, tgt = V(tx(c.x), 0.6, c.z), dist = c.dist || 16, hgt = c.height || 9;
         camera.position.set(tgt.x + (c.ox || 0), tgt.y + hgt, tgt.z - dist); camera.lookAt(tgt); setProj(W / 2, H * 0.5, 560);
+      } else if (view === 'eye') {
+        camera.position.set(tx(info.eyeX || 0), 1.55, 0.75); camera.rotation.set(0.035, Math.PI, 0); camera.updateMatrixWorld(); setProj(W / 2, HY, F);
       } else {
         const c = view === 'bat' ? { z: -4.6, y: 2.3 } : { z: PL + 10.5, y: 4.4 };
         camera.position.set(0, c.y, c.z); camera.rotation.set(0, view === 'bat' ? Math.PI : 0, 0); camera.updateMatrixWorld(); setProj(W / 2, HY, F);

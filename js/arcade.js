@@ -40,6 +40,10 @@
       fsBtn.textContent = on ? '✕ Exit full screen' : '⛶ Full screen';
     }
     fsBtn.onclick = () => { try { if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else (box.requestFullscreen || box.webkitRequestFullscreen).call(box); } catch (e) { } };
+    const povBtn = document.createElement('button'); povBtn.type = 'button'; povBtn.className = 'btn ghost'; povBtn.style.cssText = fsBtn.style.cssText; povBtn.style.display = R3 ? 'inline-block' : 'none';
+    const povTxt = () => { povBtn.textContent = S.pov ? '👁 Back to bowler view' : '👁 Batter view (bowling)'; }; povBtn.textContent = '👁 Batter view (bowling)';
+    povBtn.onclick = () => { S.pov = !S.pov; povTxt(); };
+    fsBtn.style.display = 'inline-block'; fsBtn.style.margin = '6px 4px 0'; povBtn.style.margin = '6px 4px 0'; const bar = document.createElement('div'); bar.style.textAlign = 'center'; box.insertBefore(bar, box.firstChild); bar.appendChild(fsBtn); bar.appendChild(povBtn);
     if (!(box.requestFullscreen || box.webkitRequestFullscreen)) fsBtn.style.display = 'none';
     document.addEventListener('fullscreenchange', fitFs); document.addEventListener('webkitfullscreenchange', fitFs); root.addEventListener('resize', fitFs);
     const crowd = []; for (let i = 0; i < 420; i++) crowd.push([Math.random() * W, HY - 8 - Math.random() * 112, ['#e5e7eb', '#f59e0b', '#38bdf8', '#ef4444', '#a3e635', '#c084fc'][i % 6]]);
@@ -493,7 +497,7 @@
       return { bat: { th: -0.55 + 0.04 * Math.sin(t * 2.2), psi: 0, hy: 0.92, reach: 0 } };   // stance: bat held out behind the feet where the camera sees it
     }
     function render3(t) {
-      const bat = S.view === 'bat', RX = S.react, ru = RX ? t - RX.t0 : -1, appeal = !!(RX && RX.out && ru > 0.15), signalAt = RX && RX.signalAt != null ? RX.signalAt : RX && RX.lbw ? 1.0 : 0.3, acts = [];
+      let acts = []; const bat = S.view === 'bat', RX = S.react, ru = RX ? t - RX.t0 : -1, appeal = !!(RX && RX.out && ru > 0.15), signalAt = RX && RX.signalAt != null ? RX.signalAt : RX && RX.lbw ? 1.0 : 0.3;
       const up3 = Math.PI * 0.85, jmp = i => 0.16 * Math.abs(Math.sin(ru * 9 + i));
       const hf = (x, z) => Math.atan2(x, 10 - z);   // face the middle of the pitch
       const fp = i => appeal ? { aL: -up3, aR: up3, jump: jmp(i) } : (RX && RX.boundary && ru > 0.4 ? { aL: -0.7, aR: 0.7, lean: 0.04 } : {});
@@ -516,7 +520,8 @@
       const b = S.d ? ballWorld(t) : null; let tr = [];
       if (b) { S.t3 = S.t3 || []; if (S.t3d !== S.d) { S.t3 = []; S.t3d = S.d; } if (!b.ended) { S.t3.unshift({ x: b.x, y: b.y, z: b.z }); if (S.t3.length > 8) S.t3.pop(); } tr = S.t3.slice(1); }
       S.ballInFlight = false; if (b && !b.ended) S.ballInFlight = true;
-      R3.render({ view: S.view, t, actors: acts, ball: b, trail: tr, stumpHit: S.stumpHit && S.d && t >= S.d.tRel + S.d.tHit ? clamp((t - S.d.tRel - S.d.tHit) * 1.2, 0, 3) : null });
+      if (S.pov) acts = acts.filter(a => a.key !== 'batter');
+      R3.render({ view: S.pov ? 'eye' : S.view, eyeX: S.lh ? 0.3 : -0.3, t, actors: acts, ball: b, trail: tr, stumpHit: S.stumpHit && S.d && t >= S.d.tRel + S.d.tHit ? clamp((t - S.d.tRel - S.d.tHit) * 1.2, 0, 3) : null });
       return b;
     }
     function renderCam3(t) {
@@ -554,6 +559,10 @@
 
     /* ---------- main draw ---------- */
     function frame() {
+      const rv = S.view; if (S.pov && rv === 'bowl' && R3) S.view = 'bat';
+      try { frame0(); } finally { S.view = rv; }
+    }
+    function frame0() {
       if (dead || !box.isConnected) { dead = true; return; }
       const t = tnow(); ctx.clearRect(0, 0, W, H); ctx.save();
       if (S.banner && !S.rp && S.banner.big && /^(OUT!|SIX!|FOUR!)$/.test(S.banner.big)) { const ag = t - S.tbanner; if (ag > 0 && ag < 0.35) { const m = (1 - ag / 0.35) * (S.banner.big === 'OUT!' ? 7 : 4); ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m); } }   // screen shake

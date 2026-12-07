@@ -10,6 +10,12 @@
   const region = d => { d = d * 180 / Math.PI; return d < -55 ? 'square leg' : d < -25 ? 'midwicket' : d < -8 ? 'mid-on' : d <= 8 ? 'straight' : d <= 25 ? 'mid-off' : d <= 55 ? 'cover' : 'point'; };
   const timingName = q => q >= 0.85 ? 'Perfect timing!' : q >= 0.55 ? 'Good timing' : q >= 0.3 ? 'Mistimed' : 'Missed it';
 
+  /* named strokes: pressing the key (or button) sets direction + shot and swings at once, so the timing is the key press */
+  const STROKES = [
+    ['a', 'Defend', 0, 'defend'], ['s', 'Straight drive', 0, 'attack'], ['d', 'Cover drive', 35, 'attack'], ['f', 'Square cut', 65, 'attack'],
+    ['q', 'Pull', -45, 'big'], ['w', 'Flick', -30, 'rotate'], ['e', 'Sweep', -62, 'attack'], ['r', 'Hook', -72, 'big'],
+    ['x', 'Lofted straight', 0, 'big'], ['c', 'Lofted cover', 38, 'big'], ['z', 'Push for a single', 15, 'rotate'], ['v', 'Late cut', 78, 'rotate']
+  ];
   function create(box) {
     box.innerHTML = '<div style="display:flex;justify-content:center"><canvas width="' + W + '" height="' + H + '" style="width:100%;max-width:440px;border-radius:12px;background:#0c1711;touch-action:none"></canvas></div><div class="arc-ctl" style="margin-top:8px"></div>';
     const cv = box.querySelector('canvas'), ctx = cv.getContext('2d'), ctl = box.querySelector('.arc-ctl');
@@ -229,6 +235,8 @@
         if (e.key === 'ArrowRight') { S.dir = clamp(S.dir + 6, -80, 80); sync(); e.preventDefault(); }
         if (e.key === '1') setShot('defend'); if (e.key === '2') setShot('rotate'); if (e.key === '3') setShot('attack'); if (e.key === '4') setShot('big');
         if (e.key === ' ') { e.preventDefault(); swing(); }
+        const st = !e.ctrlKey && !e.metaKey && !e.altKey && STROKES.find(x => x[0] === (e.key || '').toLowerCase());
+        if (st) { e.preventDefault(); playStroke(st); }
       } else if (S.mode === 'bowl') {
         if (e.key === 'ArrowLeft') { S.target.x = clamp(S.target.x - 0.1, -1.4, 1.4); e.preventDefault(); }
         if (e.key === 'ArrowRight') { S.target.x = clamp(S.target.x + 0.1, -1.4, 1.4); e.preventDefault(); }
@@ -246,11 +254,14 @@
       } else if (S.mode === 'bat') swing(); else if (S.mode === 'bowlwait') releaseNow();
     });
     function sync() { const s = ctl.querySelector('#adir'); if (s) s.value = S.dir; }
+    function playStroke(st) { S.dir = st[2]; sync(); setShot(st[3]); swing(); }
     function setShot(k) { S.shot = k; ctl.querySelectorAll('[data-shot]').forEach(b => b.classList.toggle('pri', b.dataset.shot === k)); }
     function batControls() {
       ctl.innerHTML = `<div class="row" style="justify-content:center"><span class="mut small">Direction</span><span class="small">◀ leg</span><input id="adir" type="range" min="-80" max="80" value="${S.dir}" style="width:200px"><span class="small">off ▶</span></div>
         <div class="row" style="justify-content:center;margin-top:6px">${[['defend', 'Defend'], ['rotate', 'Push'], ['attack', 'Drive'], ['big', 'Loft']].map(([k, n]) => `<button data-shot="${k}" class="${k === S.shot ? 'pri' : ''}">${n}</button>`).join('')}<button class="pri" id="aswing" style="min-width:110px">SWING (space)</button></div>
-        <div class="mut small" style="text-align:center;margin-top:4px">Pick direction and shot, then press SWING (or Space / tap the screen) just as the ring around the bat shrinks to green. Arrow keys steer, 1-4 choose the shot.</div>`;
+        <div class="row" style="justify-content:center;margin-top:6px;gap:4px">${STROKES.map(x => `<button data-stroke="${x[0]}" style="padding:4px 8px;font-size:12px"><b>${x[0].toUpperCase()}</b> ${x[1]}</button>`).join('')}</div>
+        <div class="mut small" style="text-align:center;margin-top:4px">Press a stroke key (or button) just as the ring around the bat shrinks to green: it sets the direction and plays the shot at once. Or steer with the arrow keys, choose 1-4, then Space / tap to swing.</div>`;
+      ctl.querySelectorAll('[data-stroke]').forEach(b => b.onclick = () => playStroke(STROKES.find(x => x[0] === b.dataset.stroke)));
       ctl.querySelector('#adir').oninput = e => { S.dir = +e.target.value; };
       ctl.querySelectorAll('[data-shot]').forEach(b => b.onclick = () => setShot(b.dataset.shot));
       ctl.querySelector('#aswing').onclick = () => swing();

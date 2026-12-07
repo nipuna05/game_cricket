@@ -62,3 +62,5 @@ Eight field plans to pick from (Attacking, Slips & gully, Infield ring, Balanced
 - **Every match** gets Player of the Match, Best Batter, Best Bowler, Best Fielder, Most Sixes and Most Fours (shown after the match and stored on the match).
 - **Every tournament** gives Player of the Series, Best Batter, Best Bowler, Best Fielder, Most Sixes and Most Fours when it finishes.
 - Awards are saved on each player's own record and shown in the player's profile (counts plus history). Friendly awards live in the career records; tournament awards live in that tournament's records.
+
+When a fielding restriction eases while your team is fielding (powerplay ending, ODI overs 11 and 41), auto play pauses at the start of that over and offers the field choice (Continue resumes auto). Auto-finish buttons skip this pause.

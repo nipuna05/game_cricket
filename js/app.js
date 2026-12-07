@@ -334,11 +334,18 @@
       <button id="bi">Auto-finish innings</button><button id="bm">Auto-finish match</button>`;
     const G = CricketGround.create($('#gr')); let animating = 0, showG = true, aSpeed = 2;
     $('#gv').onchange = e => { showG = e.target.checked; $('#gr').style.display = showG ? '' : 'none'; };
+    let lift = null, liftResume = false;
+    function checkLift() {
+      if (m.finished || m.pendingInput()) return false;
+      const r = m.restrictionLifted(m.cur); if (!r) return false;
+      liftResume = auto; stop(); lift = r; paint(); return true;
+    }
     function fieldBar() {
       const inn = m.cur, box = $('#fpl'); if (!box) return;
       if (!inn || m.finished || inn.fielders !== m.xi[0]) { box.innerHTML = '<span class="small mut">Field plan: you choose it while your team is fielding.</span>'; return; }
       const FN = E.FIELDS, al = m.allowedFields(inn);
-      box.innerHTML = `<div class="row"><b>Your field plan:</b><select id="fpsel">${Object.keys(FN).map(k => `<option value="${k}" ${k === inn.field ? 'selected' : ''} ${al.indexOf(k) < 0 ? 'disabled' : ''}>${FN[k].name} (${FN[k].out} outside)</option>`).join('')}</select><span class="small mut">${esc(FN[inn.field || 'balanced'].desc || 'standard field')} · max ${m.maxOutside(inn)} outside the circle now${m.fmt.test ? '' : m.inPP(inn) ? ' (powerplay)' : ''}. Works in auto mode too.</span><span id="fperr" class="err"></span></div>`;
+      box.innerHTML = (lift ? `<div class="card" style="border:1px solid #f59e0b;margin:0 0 8px"><b>🔓 Field restrictions eased.</b> You can now keep up to ${lift.to} fielders outside the circle (was ${lift.from}). Choose your field below, then continue.<div class="row" style="margin-top:6px"><button class="pri" id="fpgo">Continue${liftResume ? ' (auto)' : ''}</button></div></div>` : '') + `<div class="row"><b>Your field plan:</b><select id="fpsel">${Object.keys(FN).map(k => `<option value="${k}" ${k === inn.field ? 'selected' : ''} ${al.indexOf(k) < 0 ? 'disabled' : ''}>${FN[k].name} (${FN[k].out} outside)</option>`).join('')}</select><span class="small mut">${esc(FN[inn.field || 'balanced'].desc || 'standard field')} · max ${m.maxOutside(inn)} outside the circle now${m.fmt.test ? '' : m.inPP(inn) ? ' (powerplay)' : ''}. Works in auto mode too.</span><span id="fperr" class="err"></span></div>`;
+      if ($('#fpgo')) $('#fpgo').onclick = () => { const res = liftResume; lift = null; liftResume = false; paint(); if (res) start(); };
       $('#fpsel').onchange = e => { const er = m.setField(e.target.value); if (er) $('#fperr').textContent = er; else { G.setState(m); fieldBar(); } };
     }
     function paint() {
@@ -412,13 +419,13 @@
       }
     }
     function afterStep() { paint(); if (m.finished) { stop(); setTimeout(() => finish(m, o), animating ? 2200 : 400); } }
-    function ball(ctl) { const idx = m.cur.index; const ev = m.step(ctl || { auto: true }); if (ev && ev.kind === 'need') { stop(); paint(); return; } push(ev); if (showG && ev && ev.kind === 'ball') { const tok = ++animating; G.setSpeed(aSpeed); G.play(ev, () => { if (tok === animating) { animating = 0; G.setState(m); } }); } if (m.cur.index !== idx && !m.finished) { comm.push({ t: '— Innings break —', c: 'o' }); if (m.fmt.test === false) stop(); } afterStep(); }
+    function ball(ctl) { if (lift) return; if (checkLift()) return; const idx = m.cur.index; const ev = m.step(ctl || { auto: true }); if (ev && ev.kind === 'need') { stop(); paint(); return; } push(ev); if (showG && ev && ev.kind === 'ball') { const tok = ++animating; G.setSpeed(aSpeed); G.play(ev, () => { if (tok === animating) { animating = 0; G.setState(m); } }); } if (m.cur.index !== idx && !m.finished) { comm.push({ t: '— Innings break —', c: 'o' }); if (m.fmt.test === false) stop(); } afterStep(); }
     $('#b1').onclick = () => { stop(); ball(); };
-    $('#b2').onclick = () => { stop(); animating = 0; G.skip(); if (m.finished) return; const idx = m.cur.index; let g = 0; while (!m.finished && g++ < 40) { const e = m.step({ auto: true }); push(e); if (e.overEnd || m.cur.index !== idx) break; } afterStep(); };
+    $('#b2').onclick = () => { stop(); animating = 0; G.skip(); if (m.finished || lift || checkLift()) return; const idx = m.cur.index; let g = 0; while (!m.finished && g++ < 40) { const e = m.step({ auto: true }); push(e); if (e.overEnd || m.cur.index !== idx) break; } afterStep(); };
     $('#bi').onclick = () => { stop(); animating = 0; G.skip(); const idx = m.cur.index; let g = 0; while (!m.finished && m.cur.index === idx && g++ < 20000) push(m.step({ auto: true })); afterStep(); };
     $('#bm').onclick = () => { stop(); animating = 0; G.skip(); let g = 0; while (!m.finished && g++ < 200000) push(m.step({ auto: true })); afterStep(); };
     $('#sp').onchange = e => { speed = +e.target.value; aSpeed = speed >= 1800 ? 1 : speed >= 900 ? 2 : 8; if (auto) { stop(); start(); } };
-    function start() { auto = true; clearInterval(timer); timer = setInterval(() => { if (m.finished || !auto) return stop(); if (m.pendingInput()) { stop(); paint(); return; } ball({ auto: true }); }, speed); }
+    function start() { if (lift) { liftResume = true; fieldBar(); return; } auto = true; clearInterval(timer); timer = setInterval(() => { if (m.finished || !auto) return stop(); if (m.pendingInput()) { stop(); paint(); return; } ball({ auto: true }); }, speed); }
     $('#ba').onclick = start; $('#bp').onclick = stop;
     comm.push({ t: m.log[0], c: 'o' }); paint();
   }

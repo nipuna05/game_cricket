@@ -563,6 +563,12 @@
     }
     allowedFields(inn) { const mx = this.maxOutside(inn); return Object.keys(FIELDS).filter(k => FIELDS[k].out <= mx); }
     fieldWhy(inn, k) { const mx = this.maxOutside(inn); return FIELDS[k].out > mx ? FIELDS[k].out + ' outside the circle, max ' + mx + (this.inPP(inn) ? ' in the powerplay' : ' in this phase') : ''; }
+    /* at the start of an over: did the fielding restriction just ease for the user's side? returns {from, to} once, else null */
+    restrictionLifted(inn) {
+      if (!inn || inn.fielders !== this.xi[0] || inn.superOver || this.fmt.test || inn.cur || inn.legalInOver !== 0) return null;
+      const mx = this.maxOutside(inn), prev = inn._pm; inn._pm = mx;
+      return prev != null && mx > prev ? { from: prev, to: mx } : null;
+    }
     /* change the field between balls (user fielding); returns an error message or null */
     setField(k) {
       const inn = this.cur; if (!inn || !FIELDS[k]) return 'Unknown field.';

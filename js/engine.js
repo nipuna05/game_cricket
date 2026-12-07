@@ -251,12 +251,27 @@
     }
 
     /* choose next bowler obeying max overs + no consecutive overs */
+    /* Tests: bowlers bowl spells from one end, the two ends alternating each over. Pace spells run up to about 10 overs, spinners go longer (up to about 20); a bowler leaking runs is taken off early. */
     chooseBowler(inn) {
+      const f = this.fmt; if (!f.test || inn.superOver) return this.chooseBowler0(inn);
+      const over = Math.floor(inn.balls / 6), end = over % 2, sp = inn._spell || (inn._spell = [null, null]), h = sp[end];
+      if (h) {
+        const p = inn.fielders.find(q => q.id === h.id), bw = inn.bowl[h.id], leaking = bw && bw.balls >= 18 && bw.runs / (bw.balls / 6) > 5.2 + (p && p.type === 's' ? 0.5 : 0);
+        if (p && p.id !== inn.lastBowler && h.n < h.max && !leaking) { h.n++; return p; }
+      }
+      inn._ex = h ? h.id : null;
+      const b = this.chooseBowler0(inn); inn._ex = null;
+      const mx = b.type === 's' ? 12 + Math.floor(this.r() * 9) : b.type === 'm' ? 6 + Math.floor(this.r() * 4) : 6 + Math.floor(this.r() * 5);
+      sp[end] = { id: b.id, n: 1, max: mx };
+      return b;
+    }
+    chooseBowler0(inn) {
       const f = this.fmt, over = Math.floor(inn.balls / 6);
       const squad = inn.fielders.filter(p => p.bowl >= 25 && (p.type !== ''));
       let cand = squad.filter(p => p.id !== inn.lastBowler && (f.test || (inn.bowl[p.id] ? inn.bowl[p.id].balls : 0) < f.maxBowler * 6));
       if (!f.test && !inn.superOver) { const ok = this.bowlerOptions(inn).filter(o => o.ok).map(o => o.p); if (ok.length) cand = ok; }   // plan the whole innings: nobody over their quota, no consecutive overs, enough overs left to finish
       if (inn.superOver) cand = inn.fielders.filter(isBowler).sort((a, b) => b.bowl - a.bowl).slice(0, 1);
+      if (inn._ex != null && cand.some(p => p.id !== inn._ex)) cand = cand.filter(p => p.id !== inn._ex);
       if (!cand.length) cand = squad.filter(p => p.id !== inn.lastBowler);
       if (!cand.length) cand = inn.fielders.filter(p => p.id !== inn.lastBowler);
       const oid = this.openingFor(inn);

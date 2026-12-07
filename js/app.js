@@ -31,7 +31,7 @@
   };
   const catOptions = sel => Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('');
   const teamById = id => teamList().find(t => t.id === id);
-  const teamLite = t => ({ id: t.id, name: t.name, color: t.color });
+  const teamLite = t => ({ id: t.id, name: t.name, color: t.color, volatile: !!t.volatile });
   const ctlPrefs = () => { const st = S.get(); st.prefs = st.prefs || {}; st.prefs.control = Object.assign({ bat: false, bowl: false, field: false }, st.prefs.control); return st.prefs.control; };
   const ctlActive = () => { const c = ctlPrefs(); return c.bat || c.bowl || c.field ? Object.assign({}, c) : null; };
   const rating = p => p.role === 'BWL' ? p.bowl : p.role === 'AR' ? Math.round((p.bat + p.bowl) / 2) : p.bat;

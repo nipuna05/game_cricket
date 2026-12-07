@@ -22,6 +22,10 @@ Open `index.html` in a browser. There is no build step and no server. It works o
 - **Records by category**: click any player in *Players* to see their record per category (Career per format, and each tournament per format). In a live match, each batter and the bowler show their record for that match's category.
 - **Stats and records**: career batting, bowling and fielding per format, team records, leaderboards (switchable by competition), and full saved scorecards.
 
+## Notes on team strength
+- **Sri Lanka** is rated mid-table and flagged *unpredictable*: bigger match-day form swings and fearless chasing, so they can beat any side (or lose to any side).
+- ODI and Club games now play at their own pace (fewer boundaries and wickets than T20), instead of feeling like T20.
+
 ## Data notes
 - Squads come from ESPNcricinfo (read in December 2026): men's and women's international squads, latest franchise squads, and the latest playing XI of each Sri Lankan club (11 players each).
 - Women's franchise squads come from the latest 2026/27 (WPL, WBBL) and 2026 (Hundred) squads on Cricinfo; batting hand for known left-handers comes from there too.

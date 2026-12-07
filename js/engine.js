@@ -4,7 +4,7 @@
   const FORMATS0 = {
     T10:  { key: 'T10',  name: 'T10',  overs: 10, maxBowler: 2,  pp: 3,  par: 10,  wk: 0.046, leagueOnly: true },
     T20:  { key: 'T20',  name: 'T20',  overs: 20, maxBowler: 4,  pp: 6,  par: 8.2, wk: 0.046 },
-    ODI:  { key: 'ODI',  name: 'ODI',  overs: 50, maxBowler: 10, pp: 10, par: 5.8, wk: 0.030 },
+    ODI:  { key: 'ODI',  name: 'ODI',  overs: 50, maxBowler: 10, pp: 10, par: 5.8, wk: 0.022 },
     CLUB: { key: 'CLUB', name: 'Club (30 overs)', overs: 30, maxBowler: 6, pp: 0, par: 5.2, wk: 0.040, club: true },
     TEST: { key: 'TEST', name: 'Test (5 days)', overs: null, test: true, dayOvers: 90, days: 5, wk: 0.0120 },
     TEST4: { key: 'TEST4', name: "4-day match (first-class / Women's Test)", overs: null, test: true, dayOvers: 90, days: 4, wk: 0.0130 }
@@ -114,6 +114,8 @@
       this.finished = false; this.result = null; this.followOn = false; this.log = [];
       this.tossWinner = null; this.tossDecision = null; this.soRound = 0; this.mainInnings = 0;
       this.wkMult = (this.fmt.test ? 0.55 + 0.9 * this.rng() : 0.85 + 0.3 * this.rng()) * (this.pitch === 'flat' ? 0.85 : this.pitch === 'green' ? 1.1 : 1);
+      /* match-day form swing for each side; volatile teams (e.g. Sri Lanka) swing much more, so they can beat anyone or lose to anyone */
+      this.swing = [o.teamA, o.teamB].map(t => (this.rng() - 0.5) * (t && t.volatile ? 22 : 5));
       this.rainLost = this.fmt.test && this.rng() < 0.6 ? Math.floor(this.rng() * 150) * 6 : 0;
       this.stats = { catches: {}, stumpings: {}, runouts: {} };
     }
@@ -152,13 +154,14 @@
     /* effective ratings */
     batEff(inn, b) {
       const eye = Math.min(1, b.balls / (this.fmt.test ? 30 : 12));
-      let v = b.p.bat - (this.fmt.test ? 8 : this.fmt.key === 'ODI' ? 5 : 3) * (1 - eye);
+      let v = b.p.bat - (this.fmt.test ? 8 : this.fmt.key === 'ODI' ? 5 : 3) * (1 - eye) + this.swing[inn.bi];
+      if (inn.target && this.teams[inn.bi].volatile) v += 3;   // fearless chasers
       if (this.pitch === 'flat') v += 3; if (this.pitch === 'green') v -= 2;
       if (this.fmt.club) v = 55 + (v - 55) * 0.7;
       return v;
     }
     bowlEff(inn, p) {
-      let v = p.bowl, o = Math.floor(inn.balls / 6);
+      let v = p.bowl + this.swing[1 - inn.bi], o = Math.floor(inn.balls / 6);
       if (this.fmt.test) v += (inn.index >= 2 ? 3 : 0);
       const day = this.fmt.test ? this.day() : 1;
       if (p.type === 'f') {
@@ -191,7 +194,7 @@
       switch (f.key) {
         case 'T10': i = over < 3 ? 0.85 : left <= 2 ? 1 : 0.8; break;
         case 'T20': i = over < 6 ? 0.72 : left <= 4 ? 0.95 : 0.55; break;
-        case 'ODI': i = over < 10 ? 0.5 : left <= 10 ? 0.85 : 0.34; break;
+        case 'ODI': i = over < 10 ? 0.5 : left <= 10 ? 0.78 : 0.32; break;
         default:    i = over < 6 ? 0.55 : left <= 5 ? 0.85 : 0.42;
       }
       if (inn.superOver) i = 1;
@@ -376,7 +379,8 @@
       let w0 = 0.50 - 0.34 * i + (t ? 0.22 : 0), w1 = 0.30 - 0.02 * i, w2 = 0.075 + 0.015 * i, w3 = 0.008;
       let w4 = 0.040 + 0.135 * i, w6 = 0.006 + 0.125 * i;
       w4 *= Math.exp(1.6 * q) * (t ? 0.75 : 1); w6 *= Math.exp(2.4 * q) * (t ? 0.6 : 1); w0 *= Math.exp(-1.3 * q);
-      if (this.fmt.club) { w0 *= 1.1; }
+      if (this.fmt.key === 'ODI') { w4 *= 0.62; w6 *= 0.5; w0 *= 1.1; }   // 50-over cricket: fewer boundaries, more rotation than T20
+      if (this.fmt.club) { w0 *= 1.1; w4 *= 0.85; w6 *= 0.7; }
       if (this.women) { w4 *= 0.88; w6 *= 0.5; w0 *= 1.05; }
       if (mod) { w0 *= mod('w0'); w1 *= mod('w1'); w2 *= mod('w2'); w4 *= mod('w4'); w6 *= mod('w6'); }
       return [w0, w1, w2, w3, w4, w6];

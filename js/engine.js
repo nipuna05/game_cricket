@@ -340,8 +340,8 @@
       let tm = {};
       if (this.focus && !inn.superOver) {
         const fo = this.focus;
-        if (fo.bat && inn.bi === 0 && sp.id === fo.id) { if (ctl.shot && SHOTS[ctl.shot]) shot = ctl.shot; if (typeof ctl.tq === 'number') tm = skillMods(ctl.tq, 'bat'); }
-        if (fo.bowl && inn.bi === 1 && bp.id === fo.id) { if (ctl.delivery && DELIVERIES[ctl.delivery] && DELIVERIES[ctl.delivery].types.indexOf(bp.type) >= 0) del = ctl.delivery; if (typeof ctl.acc === 'number') tm = skillMods(ctl.acc, 'bowl'); }
+        if (fo.bat && inn.bi === 0 && (fo.all || sp.id === fo.id)) { if (ctl.shot && SHOTS[ctl.shot]) shot = ctl.shot; if (typeof ctl.tq === 'number') tm = skillMods(ctl.tq, 'bat'); }
+        if (fo.bowl && inn.bi === 1 && (fo.all || bp.id === fo.id)) { if (ctl.delivery && DELIVERIES[ctl.delivery] && DELIVERIES[ctl.delivery].types.indexOf(bp.type) >= 0) del = ctl.delivery; if (typeof ctl.acc === 'number') tm = skillMods(ctl.acc, 'bowl'); }
       }
       const fld = FIELDS[inn.field || 'balanced'], dl = del ? DELIVERIES[del] : {}, sh = shot ? SHOTS[shot] : {};
       const mod = k => (fld[k] || 1) * (dl[k] || 1) * (sh[k] || 1) * (tm[k] || 1);
@@ -586,8 +586,8 @@
       const fo = this.focus; if (!fo || this.finished) return null;
       const inn = this.cur; if (inn.superOver) return null;
       if (inn.legalInOver === 0 && !inn.cur) this.beginOver(inn, null, null);
-      if (fo.bat && inn.bi === 0 && inn.bat[inn.striker].p.id === fo.id) { const bp = inn.bowl[inn.cur].p; return { type: 'bat', bowlerName: bp.name, bowlerType: bp.type, batter: inn.bat[inn.striker].p, non: inn.bat[inn.non].p, bowler: bp, field: inn.field || 'balanced' }; }
-      if (fo.bowl && inn.bi === 1 && inn.cur === fo.id) { const bp = inn.bowl[inn.cur].p; return { type: 'bowl', bowler: bp, batter: inn.bat[inn.striker].p, non: inn.bat[inn.non].p, options: this.deliveryOptions(bp.type), bouncers: inn.bouncers || 0, field: inn.field || 'balanced' }; }
+      if (fo.bat && inn.bi === 0 && (fo.all || inn.bat[inn.striker].p.id === fo.id)) { const bp = inn.bowl[inn.cur].p; return { type: 'bat', bowlerName: bp.name, bowlerType: bp.type, batter: inn.bat[inn.striker].p, non: inn.bat[inn.non].p, bowler: bp, field: inn.field || 'balanced' }; }
+      if (fo.bowl && inn.bi === 1 && (fo.all || inn.cur === fo.id)) { const bp = inn.bowl[inn.cur].p; return { type: 'bowl', bowler: bp, batter: inn.bat[inn.striker].p, non: inn.bat[inn.non].p, options: this.deliveryOptions(bp.type), bouncers: inn.bouncers || 0, field: inn.field || 'balanced' }; }
       return null;
     }
     /* ---- manual control helpers ---- */

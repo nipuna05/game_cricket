@@ -154,22 +154,23 @@
     if (!inCat.some(t => t.id === AS.opp) || AS.opp === AS.me) AS.opp = (inCat.find(t => t.id !== AS.me) || inCat[0]).id;
     const fl = CATFMT[AS.cat].concat('CUSTOM'); if (fl.indexOf(AS.fmt) < 0) AS.fmt = fl[0];
     const me = teamById(AS.me), pls = me.players.slice().sort((a, b) => rating(b) - rating(a)); if (!pls.some(p => p.id === AS.pid)) AS.pid = pls[0].id;
-    view.innerHTML = `<h1>Play as a player</h1><div class="card"><p class="mut">Pick one player and play his innings and his overs yourself, from a behind-the-batter view with animated characters. Time your shots to score, aim and release your deliveries to take wickets. Every other ball is simulated.</p>
+    view.innerHTML = `<h1>Play as a player</h1><div class="card"><p class="mut">Pick one player, or the whole team, and play the innings and the overs yourself, from a behind-the-batter view with animated characters. Time your shots to score, aim and release your deliveries to take wickets. Every other ball is simulated.</p>
       <div class="row"><div><label>Category</label><select id="ac">${catOptions(AS.cat)}</select></div>
       <div><label>Format</label><select id="af">${fmtOpts(AS.fmt, fl)}</select></div>
       ${AS.fmt === 'CUSTOM' ? `<div><label>Overs (2-50)</label><input id="aov" type="number" min="2" max="50" value="${AS.ov}" style="width:80px"></div>` : ''}
       <div><label>Pitch</label><select id="ap">${Object.entries(E.PITCHES).map(([k, v]) => `<option value="${k}" ${k === AS.pitch ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div><label>Your team</label><select id="am">${teamOptions(AS.cat, AS.me)}</select></div>
       <div><label>Opponent</label><select id="ao">${teamOptions(AS.cat, AS.opp)}</select></div>
-      <div><label>Your player</label><select id="apl">${pls.map(p => `<option value="${p.id}" ${p.id === AS.pid ? 'selected' : ''}>${esc(p.name)} (${p.role} ${p.bat}/${p.bowl})</option>`).join('')}</select></div>
+      <div><label>Play as</label><select id="amode"><option value="one" ${AS.mode !== 'team' ? 'selected' : ''}>One player</option><option value="team" ${AS.mode === 'team' ? 'selected' : ''}>Whole team (every batter and every over)</option></select></div>
+      ${AS.mode === 'team' ? '' : `<div><label>Your player</label><select id="apl">${pls.map(p => `<option value="${p.id}" ${p.id === AS.pid ? 'selected' : ''}>${esc(p.name)} (${p.role} ${p.bat}/${p.bowl})</option>`).join('')}</select></div>`}
       <button class="pri" id="ago">Start</button></div><div id="aerr" class="err"></div>
       <p class="small mut">Controls: batting: arrow keys or slider set the direction, 1-4 choose Defend/Push/Drive/Loft, Space (or tap) swings. Bowling: choose the delivery, aim the marker, Space to run in, Space again to release in the green zone.</p></div>`;
-    const re = () => { AS.cat = $('#ac').value; AS.fmt = $('#af').value; if ($('#aov')) AS.ov = +E.customKey($('#aov').value).slice(1); AS.pitch = $('#ap').value; AS.me = $('#am').value; AS.opp = $('#ao').value; AS.pid = $('#apl').value; arcade(); };
-    ['#ac', '#af', '#ap', '#am', '#ao', '#apl'].concat($('#aov') ? ['#aov'] : []).forEach(x => $(x).onchange = re);
+    const re = () => { AS.cat = $('#ac').value; AS.fmt = $('#af').value; if ($('#aov')) AS.ov = +E.customKey($('#aov').value).slice(1); AS.pitch = $('#ap').value; AS.me = $('#am').value; AS.opp = $('#ao').value; AS.mode = $('#amode').value; if ($('#apl')) AS.pid = $('#apl').value; arcade(); };
+    ['#ac', '#af', '#ap', '#am', '#ao', '#amode'].concat($('#apl') ? ['#apl'] : []).concat($('#aov') ? ['#aov'] : []).forEach(x => $(x).onchange = re);
     $('#ago').onclick = () => {
-      const FK = AS.fmt === 'CUSTOM' ? E.customKey(AS.ov) : AS.fmt, opp = teamById(AS.opp), focus = me.players.find(p => p.id === AS.pid);
+      const FK = AS.fmt === 'CUSTOM' ? E.customKey(AS.ov) : AS.fmt, opp = teamById(AS.opp), team = AS.mode === 'team', focus = team ? { id: null, name: me.name + ' (whole team)', role: 'BAT', all: true } : me.players.find(p => p.id === AS.pid);
       let xi = aiXI(me, FK);
-      if (!xi.some(p => p.id === focus.id)) {
+      if (!team && !xi.some(p => p.id === focus.id)) {
         const cand = xi.slice().sort((a, b) => rating(a) - rating(b)); let ok = null;
         for (const c of cand) { const t = xi.map(p => p === c ? focus : p); if (!E.validateXI(t, FK).length) { ok = t; break; } }
         if (!ok) return $('#aerr').textContent = 'Could not fit this player into a valid XI for this format.';
@@ -177,8 +178,8 @@
       }
       xi.sort((a, b) => (b.bat - (b.role === 'BWL' ? 30 : 0)) - (a.bat - (a.role === 'BWL' ? 30 : 0)));
       const oxi = aiXI(opp, FK);
-      const m = new E.Match({ format: FK, teamA: teamLite(me), teamB: teamLite(opp), xiA: xi, xiB: oxi, capA: xi[0], capB: oxi[0], pitch: AS.pitch, women: !!me.women, focus: { id: focus.id, bat: true, bowl: true } });
-      arcadeLive(m, { format: FK, tag: 'Player mode · ' + focus.name, back: '#arcade', teams: [me, opp] }, focus);
+      const m = new E.Match({ format: FK, teamA: teamLite(me), teamB: teamLite(opp), xiA: xi, xiB: oxi, capA: xi[0], capB: oxi[0], pitch: AS.pitch, women: !!me.women, focus: { id: focus.id, all: team, bat: true, bowl: true } });
+      arcadeLive(m, { format: FK, tag: (team ? 'Team mode · ' : 'Player mode · ') + focus.name, back: '#arcade', teams: [me, opp] }, focus);
     };
   }
   function arcadeLive(m, o, focus) {
@@ -200,7 +201,7 @@
     const paint = () => {
       const inn = m.cur, t = m.teams[inn.bi], sb = inn.bat[inn.striker], pb = inn.bat[focus.id] || null, fb = inn.bowl[focus.id] || null;
       $('#bd').innerHTML = `<div class="sb"><div><div class="sub">${esc(t.name)} · Innings ${inn.index + 1}</div><div class="big">${inn.runs}/${inn.wkts} <span class="sub" style="font-size:16px">(${E.overStr(inn.balls)}${m.fmt.overs ? '/' + m.fmt.overs : ''} ov)</span></div></div>
-        <div style="text-align:right" class="small">${inn.target ? 'Target ' + inn.target : ''}<br>${esc(focus.name)}: ${m.cur.bi === 0 && pb ? pb.runs + ' (' + pb.balls + ')' : ''} ${fb ? ' · bowling ' + E.overStr(fb.balls) + '-' + fb.maidens + '-' + fb.runs + '-' + fb.wkts : ''}</div></div>`;
+        <div style="text-align:right" class="small">${inn.target ? 'Target ' + inn.target : ''}<br>${focus.all ? esc(sb.p.name) + ': ' + sb.runs + ' (' + sb.balls + ')' + (inn.cur && inn.bowl[inn.cur] ? ' · bowling ' + esc(inn.bowl[inn.cur].p.name) : '') : esc(focus.name) + ': ' + (m.cur.bi === 0 && pb ? pb.runs + ' (' + pb.balls + ')' : '')} ${!focus.all && fb ? ' · bowling ' + E.overStr(fb.balls) + '-' + fb.maidens + '-' + fb.runs + '-' + fb.wkts : ''}</div></div>`;
       $('#cm').innerHTML = comm.slice(-40).reverse().map(c => `<div class="${c.c}">${esc(c.t)}</div>`).join('');
     };
     const push = ev => { if (!ev) return; if (ev.kind === 'ball') comm.push({ t: ev.over + ' ' + ev.text, c: ev.wicket ? 'w' : ev.boundary ? 'b' : '' }); if (ev.overEnd) comm.push({ t: ev.overSummary, c: 'o' }); if (ev.inningsEnd) comm.push({ t: 'Innings ended: ' + ev.inningsEnd, c: 'o' }); };

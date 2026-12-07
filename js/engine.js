@@ -177,7 +177,7 @@
     /* effective ratings */
     batEff(inn, b) {
       const eye = Math.min(1, b.balls / (this.fmt.test ? 30 : 12));
-      let v = b.p.bat - (this.fmt.test ? 8 : this.fmt.key === 'ODI' ? 5 : 3) * (1 - eye) + this.swing[inn.bi] + (this.fmt.test ? 0 : this.fmt.key === "ODI" ? 11 : 7.5);   // re-centres scoring now that AI XIs carry a full bowling attack
+      let v = b.p.bat - (this.fmt.test ? 8 : this.fmt.key === 'ODI' ? 5 : 3) * (1 - eye) + this.swing[inn.bi] + (this.fmt.test ? 0 : this.fmt.key === "ODI" ? 11 : 9);   // re-centres scoring now that AI XIs carry a full bowling attack
       if (inn.target && !this.fmt.test && !inn.superOver) {   // chasing pressure: a required rate far above par drags the batters down
         const bl = Math.max(1, inn.maxBalls - inn.balls), rrr = (inn.target - inn.runs) / bl * 6;
         let pr = clamp((rrr - this.fmt.par * 1.15) * 3.2, 0, 16);

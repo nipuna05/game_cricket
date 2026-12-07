@@ -151,7 +151,7 @@
       const sw = S.swing;
       if (sw) {
         const s = clamp((t - sw.t0) / sw.dur, 0, 1), dirn = clamp(S.dir / 80, -1, 1), e = ease(s);
-        const start = -1.9 + 0.5 * dirn, end = sw.lift ? 2.5 : 1.3 + 0.9 * dirn;
+        const leg = dirn < -0.12, mg = Math.abs(dirn), start = leg ? 1.9 - 0.4 * mg : -1.9 + 0.5 * dirn, end = sw.lift ? (leg ? -2.6 : 2.5) : leg ? -(1.2 + 1.0 * mg) : 1.3 + 0.9 * dirn;   // leg-side shots sweep across the body the other way
         p.bat = lerp(start, end, e); p.aR = p.bat * 0.5 + 0.3; p.aL = p.bat * 0.5 + 0.3; p.lean = 0.12 * Math.sin(s * Math.PI) * (dirn || 0.4);
         if (sw.miss && s > 0.6) { p.lean *= 1.6; }
       } else if ((S.mode === 'bat' || S.mode === 'batwait' || S.rp) && S.ballInFlight) { p.bat = -0.7; p.aR = 0.7; p.aL = 0.7; }  // backlift while the ball is coming

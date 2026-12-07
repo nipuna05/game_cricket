@@ -567,16 +567,17 @@
       }
       if (end) { inn.done = true; inn.endWhy = why; if (inn.cur) { inn.lastBowler = inn.cur; inn.cur = null; } this.afterInnings(inn, ev, why); }
     }
+    /* A declaration only makes sense when the side has enough runs to defend AND enough time left to bowl the opposition out. (teamTotal already includes this innings.) */
     aiDeclare(inn) {
       const idx = inn.index; if (idx > 2 || inn.wkts >= 9) return false;
-      const rem = this.ballsLeftTest(), lead = this.teamTotal(inn.bi) + inn.runs - this.teamTotal(1 - inn.bi);
+      const rem = this.ballsLeftTest(), lead = this.teamTotal(inn.bi) - this.teamTotal(1 - inn.bi);
       inn.lead = lead; const x = this.r();
-      if (idx === 0) return inn.runs >= 550 && x < 0.12 + (inn.runs - 550) / 500 && rem < 2400;   // a massive first-innings total: declare to give the bowlers time
-      if (idx === 1) return lead >= 300 && rem < 1700 && x < 0.2;
+      if (idx === 0) return inn.runs >= 550 && rem >= 1500 && rem < 2400 && x < 0.12 + (inn.runs - 550) / 500;           // massive first-innings total, plenty of time left
+      if (idx === 1) return lead >= 300 && rem >= 1000 && rem < 1700 && x < 0.2;                                              // a big first-innings lead
       if (idx === 2) {
-        if (rem < 400 || lead < 150) return false;
-        const rrr = 6 * lead / rem;                      // rate the opposition would need
-        return rrr >= 4.3 && x < 0.30;
+        if (rem < 480 || lead < 250) return false;       // under 80 overs left (not enough time to bowl them out) or too few runs to defend
+        const rrr = 6 * lead / rem;                      // rate the opposition would need to chase it down
+        return rrr >= 4.0 && rrr <= 8 && x < 0.30;
       }
       return false;
     }

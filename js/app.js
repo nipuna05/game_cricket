@@ -375,7 +375,7 @@
       $('#board').innerHTML = `<div class="sb"><div><div class="sub">${esc(t.name)} ${inn.superOver ? '· SUPER OVER' : inn.label ? '· ' + inn.label : ''} · Innings ${inn.index + 1}</div>
         <div class="big">${inn.runs}/${inn.wkts} <span class="sub" style="font-size:16px">(${ov}${f.overs ? '/' + f.overs : ''} ov)</span></div></div>
         <div style="text-align:right"><div class="sub">CRR ${f1(crr)} · Extras ${inn.extras.w + inn.extras.nb + inn.extras.b + inn.extras.lb}${inn.freeHit ? ' · <b class="ok">FREE HIT</b>' : ''}${inn.field ? ' · Field: ' + E.FIELDS[inn.field].name : ''}</div>
-        <div>${esc(info)}</div>${f.test ? `<div class="sub">Day ${m.day()} · ${m.teams[0].name} ${m.teamTotal(0)} / ${m.teams[1].name} ${m.teamTotal(1)}</div>` : ''}
+        <div>${esc(info)}</div>${f.test ? `<div class="sub">Day ${m.day()}${m.rainByDay && m.rainByDay[m.day() - 1] ? ' · 🌧️ ' + m.rainByDay[m.day() - 1] + ' overs lost today' : ''} · ${m.teams[0].name} ${m.teamTotal(0)} / ${m.teams[1].name} ${m.teamTotal(1)}</div>` : ''}
         ${f.pp && Math.floor(inn.balls / 6) < f.pp && !inn.superOver ? '<div class="ok small">Powerplay</div>' : ''}</div></div>
         <div class="chips" style="margin-top:8px">${inn.overBalls.map(b => `<span class="chip ${b === 'W' ? 'W' : b === '4' ? 'c4' : b === '6' ? 'c6' : /w|N|b/i.test(b) ? 'x' : ''}">${esc(b)}</span>`).join('')}</div>`;
       $('#bt').innerHTML = `<table><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th><th class="l">${esc(catName)} · ${m.format} record</th></tr>
@@ -454,6 +454,11 @@
   }
 
   const AWI = { potm: '🏅', pos: '🏆', mbat: '🏏', sbat: '🏏', mbowl: '🎯', sbowl: '🎯', mfld: '🧤', sfld: '🧤', m6: '💥', s6: '💥', m4: '4️⃣', s4: '4️⃣' };
+  function dayHTML(m) {
+    const rows = m.dayReport(); if (!rows.length) return '';
+    const rain = rows.some(r => r.lost);
+    return `<div class="card"><h2>Day by day</h2><table class="tbl" style="width:100%"><thead><tr><th style="text-align:left">Day</th><th>Overs bowled</th><th>Runs</th><th>Wkts</th><th style="text-align:left">Weather</th></tr></thead><tbody>${rows.map(r => `<tr><td style="text-align:left"><b>Day ${r.day}</b>${r.live && !m.finished ? ' <span class="mut small">(today)</span>' : ''}</td><td>${r.overs}</td><td>${r.runs}</td><td>${r.wkts}</td><td style="text-align:left">${r.lost ? '🌧️ <b>' + r.lost + ' overs lost</b> to rain / bad light' : '<span class="mut">☀️ full day</span>'}</td></tr>`).join('')}</tbody></table>${rain ? `<div class="small mut" style="margin-top:6px">Total lost to weather so far: ${rows.reduce((s, r) => s + r.lost, 0)} overs.</div>` : ''}</div>`;
+  }
   function awardsHTML(list, title) {
     if (!list || !list.length) return '';
     return `<div class="card"><h2>${esc(title || 'Match awards')}</h2><div class="list">${list.map(a => `<div class="prow"><span class="nm">${AWI[a.k] || '🏅'} <b>${esc(S.AWARDS[a.k])}</b></span><span>${esc(a.name)} <span class="mut small">${esc(a.team || a.nation || '')}</span></span><span class="rt">${esc(a.d || '')}</span></div>`).join('')}</div></div>`;
@@ -464,6 +469,7 @@
     if (!$('#mx')) return;   // user navigated away; result is already saved
     $('#mx').innerHTML = `<div class="banner">${esc(m.result)}</div>${o.practice ? '<p class="small mut" style="text-align:center">Practice match: not saved to records.</p>' : ''}
       ${awardsHTML(S.matchAwards(m))}
+      ${m.fmt.test ? dayHTML(m) : ''}
       <div class="card"><h2>Scorecard</h2>${cardHTML(card)}</div>
       <div class="row">${o.after ? `<button class="pri" id="aft">${esc(o.after.label)}</button>` : ''}<a href="${o.back || '#home'}"><button>${o.after ? 'Leave' : 'Play another'}</button></a><a href="#records"><button>View records</button></a></div>`;
     if (o.after) $('#aft').onclick = o.after.fn;

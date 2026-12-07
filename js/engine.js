@@ -152,7 +152,14 @@
       /* match-day form swing for each side; volatile teams (e.g. Sri Lanka) swing much more, so they can beat anyone or lose to anyone */
       this.swing = [o.teamA, o.teamB].map(t => (this.rng() - 0.5) * (t && t.volatile ? 24 : 12));
       this.hot = [o.teamA, o.teamB].map(t => !!(t && t.volatile) && this.rng() < 0.10);   // a 'hot day' for a volatile side: capable of a record chase
-      this.rainLost = this.fmt.test && this.rng() < 0.4 ? Math.floor(Math.pow(this.rng(), 2) * 70) * 6 : 0;   // weather / bad light: usually 0-30 overs, rarely up to 70
+      /* weather: some days lose overs to rain / bad light (about one Test in three has any; at most ~70 overs in the match) */
+      this.rainByDay = []; this.dayCuts = []; this.rainLost = 0;
+      if (this.fmt.test) {
+        let budget = 70;
+        for (let d = 0; d < this.fmt.days; d++) { let ov = 0; if (budget > 0 && this.rng() < 0.12) { ov = Math.min(budget, 6 + Math.floor(Math.pow(this.rng(), 1.5) * 40)); budget -= ov; } this.rainByDay.push(ov); this.rainLost += ov * 6; }
+        let c = 0; for (let d = 0; d < this.fmt.days; d++) { c += this.fmt.dayOvers * 6 - this.rainByDay[d] * 6; this.dayCuts.push(c); }   // cumulative balls at the end of each day
+      }
+      this.daySnaps = [];
       this.stats = { catches: {}, stumpings: {}, runouts: {} };
     }
     r() { return this.rng(); }
@@ -185,7 +192,22 @@
     }
     teamTotal(ti) { return this.innings.filter(i => i.bi === ti && !i.superOver).reduce((s, i) => s + i.runs, 0); }
     ballsLeftTest() { return this.fmt.dayOvers * 6 * this.fmt.days - this.rainLost - this.totalBalls; }
-    day() { return Math.min(this.fmt.days, Math.floor(this.totalBalls / (this.fmt.dayOvers * 6)) + 1); }
+    day() { for (let d = 0; d < this.dayCuts.length; d++) if (this.totalBalls < this.dayCuts[d]) return d + 1; return this.fmt.days; }
+    /* totals so far (both sides' runs, wickets) for the day-by-day report */
+    snap() { return { runs: this.teamTotal(0) + this.teamTotal(1), wkts: this.innings.reduce((s, i) => s + i.wkts, 0), bat: this.cur ? this.teams[this.cur.bi].name + ' ' + this.cur.runs + '/' + this.cur.wkts : '' }; }
+    /* one row per day played: overs bowled, overs lost to rain, runs and wickets */
+    dayReport() {
+      if (!this.fmt.test) return [];
+      const rows = [], cur = this.day(), now = this.snap(); let prev = { runs: 0, wkts: 0 }, start = 0;
+      for (let d = 0; d < this.fmt.days; d++) {
+        if (d + 1 > cur) break;
+        const end = this.dayCuts[d], snap = this.daySnaps[d] || (d + 1 === cur ? now : null); if (!snap) break;
+        const balls = Math.max(0, Math.min(this.totalBalls, end) - start);
+        rows.push({ day: d + 1, overs: overStr(balls), lost: this.rainByDay[d], runs: snap.runs - prev.runs, wkts: snap.wkts - prev.wkts, score: snap.bat, live: d + 1 === cur && !this.daySnaps[d] });
+        prev = snap; start = end;
+      }
+      return rows;
+    }
 
     /* effective ratings */
     batEff(inn, b) {
@@ -563,7 +585,11 @@
       if (f.test && !end) {
         if (this.ballsLeftTest() <= 0) { end = true; why = 'time'; }
         else if (overDone && this.aiDeclare(inn)) { end = true; why = 'declared'; inn.declared = true; }
-        if (overDone && !end && this.totalBalls % (f.dayOvers * 6) === 0) ev.stumps = 'Stumps, Day ' + (this.day() - 1) + ': ' + this.teams[inn.bi].name + ' ' + inn.runs + '/' + inn.wkts;
+        const dc = this.daySnaps.length;
+        if (overDone && !end && dc < this.fmt.days - 1 && this.totalBalls >= this.dayCuts[dc]) {   // the day's overs are up: stumps at the end of this over
+          this.daySnaps[dc] = this.snap(); const lost = this.rainByDay[dc], nxt = this.rainByDay[dc + 1];
+          ev.stumps = 'Stumps, Day ' + (dc + 1) + ': ' + this.teams[inn.bi].name + ' ' + inn.runs + '/' + inn.wkts + (lost ? '. Rain and bad light cost ' + lost + ' overs today' : '') + (nxt ? '. Rain is forecast for Day ' + (dc + 2) : '') + '.';
+        }
       }
       if (end) { inn.done = true; inn.endWhy = why; if (inn.cur) { inn.lastBowler = inn.cur; inn.cur = null; } this.afterInnings(inn, ev, why); }
     }

@@ -23,11 +23,16 @@
   }
   const PITCHES = { balanced: 'Balanced', flat: 'Flat (batting)', green: 'Green (seam)', dusty: 'Dusty (spin)' };
   /* Manual-control tables (multipliers on wicket probability and run weights) */
+  /* field plans: out = fielders outside the 30-yard circle (of the 9 in the field); restrictions below cap this */
   const FIELDS = {
-    attacking: { name: 'Attacking', wk: 1.22, w4: 1.12, w1: 0.9, w2: 0.9, w0: 1.05 },
-    balanced:  { name: 'Balanced' },
-    defensive: { name: 'Defensive', wk: 0.88, w4: 0.8, w6: 0.95, w1: 0.95, w0: 1.1 },
-    boundary:  { name: 'Boundary saving', wk: 0.92, w4: 0.72, w6: 0.88, w1: 1.15, w2: 1.15, w0: 0.9 }
+    attacking: { name: 'Attacking', out: 2, desc: 'slips and close catchers, wickets more likely, boundaries leak', wk: 1.22, w4: 1.12, w1: 0.9, w2: 0.9, w0: 1.05 },
+    slips:     { name: 'Slips & gully', out: 2, desc: 'three slips and a gully, for the edge', wk: 1.2, w4: 1.15, w1: 0.92, w0: 1.05 },
+    ring:      { name: 'Infield ring', out: 2, desc: 'saves the single, keeps the batter quiet', wk: 1.05, w4: 1.06, w1: 0.78, w2: 0.95, w0: 1.12 },
+    balanced:  { name: 'Balanced', out: 2, desc: 'standard field' },
+    offside:   { name: 'Off-side heavy', out: 3, desc: 'packed off side, bowl wide of off', wk: 1.04, w4: 0.95, w1: 0.95, w0: 1.08 },
+    legside:   { name: 'Leg-side trap', out: 3, desc: 'leg-side catchers, for the bouncer plan', wk: 1.06, w4: 0.97, w1: 0.97, w0: 1.05 },
+    defensive: { name: 'Defensive', out: 4, desc: 'protects the boundary a little', wk: 0.88, w4: 0.8, w6: 0.95, w1: 0.95, w0: 1.1 },
+    boundary:  { name: 'Boundary saving', out: 5, desc: 'five on the rope, death overs', wk: 0.92, w4: 0.72, w6: 0.88, w1: 1.15, w2: 1.15, w0: 0.9 }
   };
   const DELIVERIES = {
     good:    { name: 'Good length', types: 'fms' },
@@ -553,7 +558,21 @@
     userFielding(inn) { return !!this.control && inn.bi === 1; }
     userBatting(inn) { return !!this.control && inn.bi === 0; }
     inPP(inn) { const f = this.fmt; return !f.test && !inn.superOver && f.pp > 0 && Math.floor(inn.balls / 6) < f.pp; }
-    allowedFields(inn) { return this.inPP(inn) ? ['attacking', 'balanced'] : ['attacking', 'balanced', 'defensive', 'boundary']; }
+    /* fielding restrictions: 2 outside the circle in the powerplay; ODI overs 11-40 max 4; otherwise max 5; Tests unrestricted */
+    maxOutside(inn) {
+      const f = this.fmt; if (f.test) return 9;
+      if (this.inPP(inn)) return 2;
+      const over = Math.floor(inn.balls / 6);
+      return f.overs >= 40 && over < f.overs - 10 ? 4 : 5;
+    }
+    allowedFields(inn) { const mx = this.maxOutside(inn); return Object.keys(FIELDS).filter(k => FIELDS[k].out <= mx); }
+    fieldWhy(inn, k) { const mx = this.maxOutside(inn); return FIELDS[k].out > mx ? FIELDS[k].out + ' outside the circle, max ' + mx + (this.inPP(inn) ? ' in the powerplay' : ' in this phase') : ''; }
+    /* change the field between balls (user fielding); returns an error message or null */
+    setField(k) {
+      const inn = this.cur; if (!inn || !FIELDS[k]) return 'Unknown field.';
+      if (this.allowedFields(inn).indexOf(k) < 0) return 'Not allowed now: ' + this.fieldWhy(inn, k) + '.';
+      inn.field = k; return null;
+    }
     // The AI keeps a neutral field so existing match balance is unchanged; the user's choices are the only deviation.
     aiField(inn) { return 'balanced'; }
     deliveryOptions(type) { return Object.keys(DELIVERIES).filter(k => DELIVERIES[k].types.indexOf(type) >= 0); }
@@ -580,7 +599,7 @@
       if (this.finished || !this.control) return null;
       const inn = this.cur; if (inn.superOver) return null;
       if (this.userFielding(inn)) {
-        if (inn.legalInOver === 0 && !inn.cur && (this.control.bowl || this.control.field)) return { type: 'over', over: Math.floor(inn.balls / 6) + 1, bowl: !!this.control.bowl, field: !!this.control.field, options: this.bowlerOptions(inn), fields: this.allowedFields(inn), pp: this.inPP(inn) };
+        if (inn.legalInOver === 0 && !inn.cur && (this.control.bowl || this.control.field)) return { type: 'over', over: Math.floor(inn.balls / 6) + 1, bowl: !!this.control.bowl, field: !!this.control.field, options: this.bowlerOptions(inn), fields: this.allowedFields(inn), pp: this.inPP(inn), maxOut: this.maxOutside(inn), curField: inn.field || 'balanced' };
         if (this.control.bowl && inn.cur) return { type: 'delivery', options: this.deliveryOptions(inn.bowl[inn.cur].p.type), bouncers: inn.bouncers || 0 };
         return null;
       }
@@ -599,7 +618,7 @@
     setOver(o) {
       const inn = this.cur;
       if (o.bowlerId) { const opt = this.bowlerOptions(inn).find(x => x.p.id === o.bowlerId); if (!opt) return 'Not a valid bowler.'; if (!opt.ok) return opt.p.name + ' ' + opt.why + '.'; }
-      if (o.field && this.allowedFields(inn).indexOf(o.field) < 0) return 'That field is not allowed in the powerplay (max 2 fielders outside the circle).';
+      if (o.field && this.allowedFields(inn).indexOf(o.field) < 0) return 'That field is not allowed now: ' + this.fieldWhy(inn, o.field) + '.';
       this.beginOver(inn, o.bowlerId || null, o.field || null); return null;
     }
     playAll() { let g = 0; while (!this.finished && g++ < 200000) this.step({ auto: true }); return this; }

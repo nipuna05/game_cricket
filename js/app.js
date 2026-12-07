@@ -377,7 +377,7 @@
       if (pend.type === 'over') {
         box.innerHTML = `<h3>Over ${pend.over}: your call as captain</h3>
           ${pend.bowl ? `<table><tr><th class="l">Pick bowler</th><th>Type</th><th>O</th><th>R</th><th>W</th><th>Rating</th><th></th></tr>${pend.options.map(o => `<tr class="${o.ok ? '' : 'mut'}"><td class="l"><label style="color:inherit;margin:0"><input type="radio" name="bw" value="${o.p.id}" ${o.ok ? '' : 'disabled'}> ${esc(o.p.name)}</label></td><td>${typeName[o.p.type]}</td><td>${o.ov}</td><td>${o.runs}</td><td>${o.wkts}</td><td>${o.p.bowl}</td><td class="l small">${o.ok ? '' : esc(o.why)}</td></tr>`).join('')}</table>` : '<div class="mut small">Bowler chosen automatically.</div>'}
-          ${pend.field ? `<h3>Field setting</h3><div class="row">${Object.keys(FN).map(k => `<label style="color:${pend.fields.indexOf(k) >= 0 ? 'var(--txt)' : 'var(--mut)'}"><input type="radio" name="fl" value="${k}" ${k === 'balanced' ? 'checked' : ''} ${pend.fields.indexOf(k) >= 0 ? '' : 'disabled'}> ${FN[k].name}</label>`).join('')}</div>${pend.pp ? '<div class="small mut">Powerplay: only two fielders outside the circle, so only Attacking or Balanced.</div>' : ''}` : ''}
+          ${pend.field ? `<h3>Field plan <span class="mut small">(max ${pend.maxOut} outside the circle ${pend.pp ? '- powerplay' : 'now'}${m.fmt.test ? '' : ''})</span></h3><div class="list">${Object.keys(FN).map(k => { const ok = pend.fields.indexOf(k) >= 0; return `<label class="prow ${ok ? '' : 'mut'}" style="margin:0"><input type="radio" name="fl" value="${k}" ${k === pend.curField && ok || (!pend.fields.includes(pend.curField) && k === 'balanced') ? 'checked' : ''} ${ok ? '' : 'disabled'}> <b>${FN[k].name}</b> <span class="small mut">${FN[k].out} out · ${esc(FN[k].desc)}${ok ? '' : ' · not allowed here'}</span></label>`; }).join('')}</div>` : ''}
           <div class="row" style="margin-top:8px"><button class="pri" id="ov-ok">Confirm over</button><span id="ov-err" class="err"></span></div>`;
         $('#ov-ok').onclick = () => {
           const bw = box.querySelector('[name=bw]:checked'), fl = box.querySelector('[name=fl]:checked');
@@ -389,7 +389,9 @@
       } else if (pend.type === 'delivery') {
         const bp = inn.bowl[inn.cur].p;
         box.innerHTML = `<h3>${esc(bp.name)} to bowl: choose the delivery <span class="mut small">(${FN[inn.field].name} field${!m.fmt.test ? ' · short balls this over: ' + pend.bouncers + '/2' : ''})</span></h3>
-          <div class="row">${pend.options.map(k => `<button data-d="${k}" ${k === 'bouncer' && !m.fmt.test && pend.bouncers >= 2 ? 'disabled title="Max 2 short balls per over"' : ''}>${DN[k].name}</button>`).join('')}<button id="ao">Auto rest of over</button></div>`;
+          <div class="row">${pend.options.map(k => `<button data-d="${k}" ${k === 'bouncer' && !m.fmt.test && pend.bouncers >= 2 ? 'disabled title="Max 2 short balls per over"' : ''}>${DN[k].name}</button>`).join('')}<button id="ao">Auto rest of over</button></div>
+          <div class="row small" style="margin-top:8px"><span>Field plan:</span><select id="fsel">${Object.keys(FN).map(k => `<option value="${k}" ${k === inn.field ? 'selected' : ''} ${m.allowedFields(inn).indexOf(k) < 0 ? 'disabled' : ''}>${FN[k].name} (${FN[k].out} out)</option>`).join('')}</select><span id="ferr" class="err"></span><span class="mut">max ${m.maxOutside(inn)} outside the circle now</span></div>`;
+        $('#fsel').onchange = e => { const er = m.setField(e.target.value); if (er) { $('#ferr').textContent = er; } else { paint(); } };
         box.querySelectorAll('[data-d]').forEach(b => b.onclick = () => ball({ delivery: b.dataset.d }));
         $('#ao').onclick = () => $('#b2').onclick();
       } else if (pend.type === 'shot') {

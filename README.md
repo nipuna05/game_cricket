@@ -46,3 +46,9 @@ Open `index.html` in a browser. There is no build step and no server. It works o
 - **Opening bowlers**: pick who bowls the 1st and 2nd over (or leave Auto).
 - **Bowling tactics (limited overs)**: quotas are planned (T20 4 overs each, openers return later), the two best bowlers are held back for the death overs, and pressure overs favour the best bowlers who still have overs left.
 - **Batting tactics**: late in the innings or after early powerplay wickets, the best of the next three batters is sent in.
+
+## Field plans and restrictions
+Eight field plans to pick from (Attacking, Slips & gully, Infield ring, Balanced, Off-side heavy, Leg-side trap, Defensive, Boundary saving). Each shows how many fielders it keeps outside the circle. Tick "Fielding: choose field setting" to pick one at the start of every over, and change it between balls from the delivery panel.
+- Powerplay (T20/ODI/custom): max 2 outside the circle.
+- ODI overs 11-40: max 4. Last 10 overs, and T20/Club after the powerplay: max 5.
+- Tests: no restriction. Plans that break the limit are greyed out with the reason; the AI keeps a balanced field.

@@ -23,6 +23,10 @@
   function create(box) {
     box.innerHTML = '<div style="display:flex;justify-content:center"><canvas width="' + W + '" height="' + H + '" style="width:100%;max-width:440px;border-radius:12px;background:#0c1711;touch-action:none"></canvas></div><div class="arc-ctl" style="margin-top:8px"></div>';
     const cv = box.querySelector('canvas'), ctx = cv.getContext('2d'), ctl = box.querySelector('.arc-ctl');
+    /* 3D: a WebGL canvas sits under the 2D canvas, which then only draws the overlays (HUD, timing ring, aim marker, banners). Falls back to the 2D scene if WebGL is missing. */
+    let R3 = null; try { R3 = root.Arcade3D && !/[?&]flat=1/.test(root.location ? root.location.search + root.location.hash : '') ? root.Arcade3D.create({ W, H, F, HY }) : null; } catch (e) { R3 = null; }
+    if (R3) { const holder = cv.parentNode; holder.style.position = 'relative'; holder.style.width = '100%'; holder.style.maxWidth = '440px'; holder.style.margin = '0 auto'; holder.style.display = 'block'; holder.insertBefore(R3.canvas, cv); cv.style.position = 'absolute'; cv.style.left = '0'; cv.style.top = '0'; cv.style.background = 'transparent'; cv.style.maxWidth = 'none'; }
+    const D2 = !R3;
     const crowd = []; for (let i = 0; i < 420; i++) crowd.push([Math.random() * W, HY - 8 - Math.random() * 112, ['#e5e7eb', '#f59e0b', '#38bdf8', '#ef4444', '#a3e635', '#c084fc'][i % 6]]);
     const S = { view: 'bat', batter: { name: '', color: '#2563eb' }, bowler: { name: '', color: '#f59e0b', type: 'f' }, field: [], hud: { l1: '', l2: '', chips: [] }, ready: false,
       mode: 'idle', dir: 0, shot: 'attack', target: { x: 0, z: 6 }, delivery: 'good', t0: 0, d: null, swing: null, post: null, banner: null, tbanner: 0, meter: null, resolve: null, bowlStart: 0, lastEv: null, ringOn: false };
@@ -55,6 +59,7 @@
     }
     /* opt: pads (batter), mirror (left-hander), trim (kit stripe colour), num (shirt number), name (back of shirt), crouch (keeper), umpire, look (lookOf) */
     function figure(px, py, k, pose, col, skin, away, opt) {
+      if (!D2) return;
       opt = opt || {}; const lk = opt.look || {}; skin = lk.skin || skin; const hair = lk.hair || '#1b1b1b', bd = lk.build || 1;
       const big = k > 55, med = k > 26, lean = pose.lean || 0, trim = opt.trim || '#ffffff', umpire = !!opt.umpire;
       ctx.save(); if (opt.mirror) { ctx.translate(px, 0); ctx.scale(-1, 1); ctx.translate(-px, 0); }
@@ -206,6 +211,7 @@
       return c;
     }
     function ground() {
+      if (!D2) return;
       if (!bgc) bgc = buildBg(); ctx.drawImage(bgc, 0, 0);
       for (let i = 0; i < 7; i++) { ctx.fillStyle = 'rgba(255,255,255,' + (0.35 + Math.random() * 0.5).toFixed(2) + ')'; ctx.fillRect(Math.random() * W, HY - 120 + Math.random() * 100, 2, 2); }   // camera flashes
       for (let i = 0; i < 20; i++) { const za = S.view === 'bat' ? -4.4 + i * 4 : PL + 4.4 - i * 4, zb = S.view === 'bat' ? za + 4 : za - 4; const a = P(0, 0, za), b = P(0, 0, zb); const ya = a ? a.y : H, yb = b ? b.y : HY; ctx.fillStyle = i % 2 ? '#1c6636' : '#2a8a45'; ctx.fillRect(0, Math.min(ya, yb), W, Math.abs(ya - yb) + 1); }
@@ -214,6 +220,7 @@
       const sh = ctx.createLinearGradient(0, HY + 150, 0, H); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.28)'); ctx.fillStyle = sh; ctx.fillRect(0, HY + 150, W, H - HY - 150);
     }
     function pitch() {
+      if (!D2) return;
       const corners = [[-1.525, -2.2], [1.525, -2.2], [1.525, PL + 2.2], [-1.525, PL + 2.2]].map(c => P(c[0], 0, c[1] * (S.view === 'bat' ? 1 : 1))).filter(Boolean);
       const a = P(-1.525, 0, S.view === 'bat' ? -2.2 : PL + 2.2), b = P(1.525, 0, S.view === 'bat' ? -2.2 : PL + 2.2), c = P(1.525, 0, S.view === 'bat' ? PL + 2.2 : -2.2), d = P(-1.525, 0, S.view === 'bat' ? PL + 2.2 : -2.2);
       if (!a || !b || !c || !d) return;
@@ -226,6 +233,7 @@
       [-1.32, 1.32].forEach(x => { side(x, 1.22, 0); side(x, PL - 1.22, PL); });
     }
     function stumps(z, hit) {
+      if (!D2) return;
       const base = P(0, 0, z); if (!base) return; const k = base.k;
       [-0.114, 0, 0.114].forEach((dx, i) => { const p = P(dx, 0, z), t = P(dx, 0.71, z); if (!p || !t) return; const off = hit ? (i - 1) * hit * 9 * k / 120 : 0;
         ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(t.x + off, t.y - (hit ? 14 * k / 120 : 0)); ctx.lineWidth = Math.max(1.5, 0.045 * k); ctx.strokeStyle = '#f5f0dc'; ctx.stroke(); });
@@ -249,7 +257,7 @@
       return { x: d.xHit * 1.2, y: lerp(d.hitH, 0.5, clamp(u, 0, 1)), z: lerp(1.0, -3.5, clamp(u, 0, 1)), ended: u >= 1 };
     }
     function drawBall(t) {
-      const b = ballWorld(t); if (!b) return; const p = P(b.x, b.y, b.z), sh = P(b.x, 0, b.z); if (!p) return;
+      const b = ballWorld(t); if (!b) return; if (!D2) return b; const p = P(b.x, b.y, b.z), sh = P(b.x, 0, b.z); if (!p) return;
       if (sh && b.y > 0.05) { ctx.beginPath(); ctx.ellipse(sh.x, sh.y, 0.1 * sh.k, 0.035 * sh.k, 0, 0, 7); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fill(); }
       const r = Math.max(2.5, 0.07 * p.k);
       if (!S.trail || S.trailD !== S.d) { S.trail = []; S.trailD = S.d; }
@@ -392,16 +400,88 @@
       ctx.font = 'bold 20px system-ui,sans-serif'; ctx.lineWidth = 4; ctx.strokeText(S.banner.small, W / 2, 365); ctx.fillStyle = '#fff'; ctx.fillText(S.banner.small, W / 2, 365); ctx.globalAlpha = 1;
     }
 
+
+    /* ---------- 3D scene description (drawn by js/arcade3d.js when WebGL is available) ---------- */
+    function batPose3(t, role) {
+      const sgn = S.lh ? -1 : 1, psi = clamp(S.dir, -80, 80) * Math.PI / 180 * sgn, sw = S.swing;
+      if (S.react && S.react.out && t - S.react.t0 > 0.25) return { bat: { th: 0.4, psi: 0, hy: 0.8, reach: 0.12 }, lean: 0.1, dejected: true };
+      if (sw) {
+        const s = clamp((t - sw.t0) / sw.dur, 0, 1), e = ease(s), low = S.stroke === 't';
+        const th0 = low ? -1.1 : -2.0, th1 = S.shot === 'defend' ? 0.35 : sw.lift ? 2.7 : 1.5;
+        const th = S.shot === 'defend' ? lerp(-0.7, 0.3, e) : lerp(th0, th1, e);
+        return { bat: { th, psi: S.shot === 'defend' ? 0 : psi, hy: low ? 0.62 : undefined }, lean: 0.12 * Math.sin(s * Math.PI) + (low ? 0.2 : 0) };
+      }
+      if ((S.mode === 'bat' || S.mode === 'batwait' || S.rp) && S.ballInFlight) return { bat: { th: -1.5, psi: 0 }, lean: 0.03 };
+      return { bat: { th: 0.25 + 0.04 * Math.sin(t * 2.2), psi: 0, hy: 0.98 } };
+    }
+    function render3(t) {
+      const bat = S.view === 'bat', RX = S.react, ru = RX ? t - RX.t0 : -1, appeal = !!(RX && RX.out && ru > 0.15), signalAt = RX && RX.lbw ? 1.0 : 0.3, acts = [];
+      const up3 = Math.PI * 0.85, jmp = i => 0.16 * Math.abs(Math.sin(ru * 9 + i));
+      const hf = (x, z) => Math.atan2(x, 10 - z);   // face the middle of the pitch
+      const fp = i => appeal ? { aL: -up3, aR: up3, jump: jmp(i) } : (RX && RX.boundary && ru > 0.4 ? { aL: -0.7, aR: 0.7, lean: 0.04 } : {});
+      S.field.forEach((f, i) => { const x = f[0] * 62, z = 10 - f[1] * 62; if (!(z > 3 || !bat)) return; acts.push({ key: 'f' + i, role: 'field', x, z, yaw: hf(x, z), pose: fp(i), col: S.fieldColor || '#f59e0b', trim: '#fff', num: 10 + i, name: '', look: lookOf('f' + i + (S.bowler.name || '')) }); });
+      /* umpires */
+      const ump = (key, x, z, yaw) => { let ps = {}; if (RX && ru >= signalAt) { if (RX.out) ps = { aR: Math.PI * 0.97, aL: 0.05 }; else if (RX.wide) ps = { aL: -1.5, aR: 1.5 }; else if (RX.nb) ps = { aR: 1.5, aL: 0.05 }; else if (RX.boundary === 6) ps = { aL: -Math.PI * 0.95, aR: Math.PI * 0.95 }; else if (RX.boundary === 4) ps = { aR: 1.45 + Math.sin(ru * 11) * 0.5, aL: 0.05 }; } acts.push({ key, role: 'ump', x, z, yaw, pose: ps, col: '#f1f5f9', look: lookOf(key) }); };
+      if (bat) ump('u1', 2.3, PL + 0.8, Math.PI); else { ump('u1', 2.6, 0.6, 0); acts.push({ key: 'keeper', role: 'keeper', x: 0.1, z: -1.9, yaw: 0, pose: appeal ? { aL: -up3, aR: up3, jump: jmp(0) } : { crouch: true }, col: S.bowler.color, trim: '#fff', num: 1, look: lookOf('keeper' + (S.bowler.name || '')) }); }
+      /* bowler */
+      const u = S.d ? clamp((t - S.bowlStart) / S.d.runDur, 0, 1.4) : 0, uc = clamp(u, 0, 1), bz = bat ? lerp(PL + 9, PL - 1.0, clamp(u / 0.9, 0, 1)) : lerp(PL + 4.0, PL - 1.0, clamp(u / 0.9, 0, 1));
+      const bp = bowlerPose(S.d || S.mode === 'bowlwait' ? uc : 0), bps = { legPhase: bp.legPhase, aL: bp.aL, aR: -bp.aR, jump: bp.jump || 0, lean: bp.lean || 0, ball: !!bp.ball, sag: true };
+      if (!S.d) { bps.ball = true; bps.legPhase = 0; }
+      if (appeal && ru > 0.2) { bps.ball = false; bps.legPhase = 0; bps.sag = false; bps.aL = -up3; bps.aR = up3; bps.jump = jmp(1); bps.lean = 0; } else if (RX && RX.boundary && ru > 0.3) { bps.ball = false; bps.legPhase = 0; bps.sag = false; bps.aL = -0.7; bps.aR = 0.7; bps.lean = 0.06; }
+      acts.push({ key: 'bowler', role: 'bowler', x: 0.6, z: bz, yaw: Math.PI, pose: bps, col: S.bowler.color, trim: '#fff', num: 7, name: S.bowler.name, look: lookOf(S.bowler.name) });
+      /* batter + non-striker */
+      const bx = S.lh ? 0.42 : -0.42;
+      acts.push({ key: 'batter', role: 'bat', x: bx, z: 1.0, yaw: S.lh ? Math.PI / 2 : -Math.PI / 2, headYaw: 0, pose: batPose3(t), col: S.batter.color, trim: '#fbbf24', num: S.batter.num != null ? S.batter.num : 18, name: S.batter.name, look: lookOf(S.batter.name) });
+      acts.push({ key: 'ns', role: 'bat', x: 1.5, z: PL + 0.2, yaw: Math.PI, pose: { bat: { th: 0.3, psi: 0, hy: 0.85 } }, col: S.batter.color, trim: '#fbbf24', num: 7, name: '', look: lookOf('ns' + S.batter.name) });
+      const b = S.d ? ballWorld(t) : null; let tr = [];
+      if (b) { S.t3 = S.t3 || []; if (S.t3d !== S.d) { S.t3 = []; S.t3d = S.d; } if (!b.ended) { S.t3.unshift({ x: b.x, y: b.y, z: b.z }); if (S.t3.length > 8) S.t3.pop(); } tr = S.t3.slice(1); }
+      S.ballInFlight = false; if (b && !b.ended) S.ballInFlight = true;
+      R3.render({ view: S.view, t, actors: acts, ball: b, trail: tr, stumpHit: S.stumpHit && S.d && t >= S.d.tRel + S.d.tHit ? clamp((t - S.d.tRel - S.d.tHit) * 1.2, 0, 3) : null });
+      return b;
+    }
+    function renderCam3(t) {
+      const C = S.cam, u = t - C.tc, st = camState(C, u), zb = C.boundary ? 1.35 : 1.7, zoom = lerp(1.0, zb, ease(clamp((u - 0.28) / 0.7, 0, 1)));
+      const tg = uu => { const s = camState(C, Math.max(0.28, uu)).ball; return [s.x, s.z]; }, a = tg(u), b = tg(u - 0.25), c2 = tg(u - 0.5);
+      const cx0 = (a[0] + b[0] + c2[0]) / 3, cz0 = (a[1] + b[1] + c2[1]) / 3, acts = [], up3 = Math.PI * 0.85;
+      const yawOf = (dx, dz) => Math.atan2(-dx, dz);
+      C.fl.forEach((f, i) => {
+        const p = st.fp(i, u), q = st.fp(i, u - 0.08), mv = Math.hypot(p[0] - q[0], p[1] - q[1]) / 0.08, ph = u * 13 + i, ps = {}, chaser = i === C.ch;
+        if (mv > 0.8) { ps.legPhase = ph; ps.aL = 0.55 * Math.sin(ph); ps.aR = -0.55 * Math.sin(ph); ps.sag = true; }
+        if (chaser && C.caught && u >= C.tA) { ps.legPhase = 0; ps.sag = false; ps.aL = -up3; ps.aR = up3; ps.jump = 0.08 * Math.abs(Math.sin((u - C.tA) * 9)); }
+        else if (chaser && !C.caught && !C.boundary && u >= C.tA && u < C.tP) { ps.legPhase = 0; ps.lean = 0.3; ps.aL = 0.25; ps.aR = 0.25; ps.sag = true; }
+        else if (chaser && !C.caught && !C.boundary && u >= C.tP - 0.1 && u < C.tP + 0.3) { const v = clamp((u - C.tP + 0.1) / 0.4, 0, 1); ps.legPhase = 0; ps.sag = true; ps.aR = lerp(-1.1, 2.7, ease(v)); ps.aL = -0.6; ps.lean = 0.1 * v; }
+        else if (C.caught && u > C.Tf + 0.3) { ps.legPhase = 0; ps.sag = false; ps.aL = -up3; ps.aR = up3; ps.jump = 0.14 * Math.abs(Math.sin(u * 9 + i)); }
+        else if (C.boundary && u >= C.tA) { ps.legPhase = 0; ps.sag = false; ps.aL = -0.7; ps.aR = 0.7; ps.lean = 0.04; }
+        const yaw = mv > 0.8 ? yawOf(p[0] - q[0], p[1] - q[1]) : yawOf(st.ball.x - p[0], st.ball.z - p[1]);
+        acts.push({ key: 'f' + i, role: 'field', x: p[0], z: p[1], yaw, pose: ps, col: S.fieldColor || '#f59e0b', trim: '#fff', num: 10 + i, name: '', look: lookOf('f' + i + (S.bowler.name || '')) });
+      });
+      const kps = C.out && u > C.Tf + 0.4 && !C.ro ? { aL: -up3, aR: up3, jump: 0.12 * Math.abs(Math.sin(u * 9)) } : { crouch: !(u >= C.tR && !C.caught && !C.boundary && C.thr[1] < 5) };
+      acts.push({ key: 'keeper', role: 'keeper', x: 0.1, z: -2.2, yaw: 0, pose: kps, col: S.fieldColor || '#f59e0b', trim: '#fff', num: 1, look: lookOf('keeper' + (S.bowler.name || '')) });
+      const bps = C.out && u > C.Tf * 0.6 ? { aL: -up3, aR: up3, jump: 0.14 * Math.abs(Math.sin(u * 9)) } : C.boundary && u > C.Tf * 0.6 ? { aL: -0.7, aR: 0.7, lean: 0.06 } : { aL: 0.15, aR: -0.15 };
+      acts.push({ key: 'bowler', role: 'bowler', x: BOWLER_AT[0], z: BOWLER_AT[1] + 0.2, yaw: Math.PI, pose: bps, col: S.bowler.color, trim: '#fff', num: 7, name: S.bowler.name, look: lookOf(S.bowler.name) });
+      const upm = (key, x, z, sq) => { const ps = {}; if (C.tSig != null && u >= C.tSig) { if (C.out) { if (!sq) { ps.aR = Math.PI * 0.97; ps.aL = 0.05; } } else if (C.six) { ps.aL = -Math.PI * 0.95; ps.aR = Math.PI * 0.95; } else { ps.aR = 1.45 + Math.sin((u - C.tSig) * 11) * 0.5; ps.aL = 0.05; } } acts.push({ key, role: 'ump', x, z, yaw: yawOf(-x, 10 - z), pose: ps, col: '#f1f5f9', look: lookOf(key) }); };
+      upm('u1', 1.8, PL + 1.2, false); upm('u2', -32, 2, true);
+      const ends = [0, PL], comp = clamp(Math.floor((u - 0.45) / 1.2), 0, C.runs), part = comp < C.runs && u > 0.45 ? clamp(((u - 0.45) - comp * 1.2) / 1.0, 0, 1) : 0;
+      [0, 1].forEach(j => {
+        const e1 = (comp + j) % 2, z0 = ends[e1], z1 = ends[1 - e1], z = lerp(z0, z1, ease(part)), x = (j ? 0.8 : -0.45), running = part > 0 && part < 1, dismissed = C.ro && j === 0 && u >= C.tR;
+        const ps = { bat: { th: running ? 0.7 : 0.3, psi: 0, hy: 0.85 }, legPhase: running ? u * 13 + j : 0, lean: dismissed ? 0.12 : running ? 0.15 : 0 };
+        acts.push({ key: j ? 'ns' : 'batter', role: 'bat', x, z, yaw: running ? (z1 > z0 ? 0 : Math.PI) : (j === 0 ? (S.lh ? Math.PI / 2 : -Math.PI / 2) : Math.PI), pose: ps, col: S.batter.color, trim: '#fbbf24', num: j ? 7 : (S.batter.num != null ? S.batter.num : 18), name: j ? '' : S.batter.name, look: lookOf(j ? 'ns' + S.batter.name : S.batter.name) });
+      });
+      const trl = []; for (let i = 1; i <= 6; i++) { const q = camState(C, u - i * 0.05).ball; trl.push({ x: q.x, y: q.h, z: q.z }); }
+      R3.render({ view: 'cam', t, actors: acts, ball: { x: st.ball.x, y: st.ball.h, z: st.ball.z }, trail: trl, cam: { x: lerp(cx0, 0, 0.12), z: lerp(cz0, 10, 0.12), dist: lerp(34, C.boundary ? 30 : 20, ease(clamp((u - 0.28) / 0.7, 0, 1))), height: lerp(22, C.boundary ? 20 : 12, ease(clamp((u - 0.28) / 0.7, 0, 1))) }, stumpHit: C.ro && u >= C.tR ? clamp((u - C.tR) * 1.2, 0, 3) : null });
+    }
+
     /* ---------- main draw ---------- */
     function frame() {
       if (dead || !box.isConnected) { dead = true; return; }
       const t = tnow(); ctx.clearRect(0, 0, W, H); ctx.save();
       if (S.banner && !S.rp && S.banner.big && /^(OUT!|SIX!|FOUR!)$/.test(S.banner.big)) { const ag = t - S.tbanner; if (ag > 0 && ag < 0.35) { const m = (1 - ag / 0.35) * (S.banner.big === 'OUT!' ? 7 : 4); ctx.translate((Math.random() - 0.5) * m, (Math.random() - 0.5) * m); } }   // screen shake
       if (S.cam && t >= S.cam.t0 && t < S.cam.t0 + S.cam.T) {   // ball cam: follow the ball, the fielders, the throw
-        drawCam(t); ctx.restore();
+        if (R3) renderCam3(t); else drawCam(t); ctx.restore();
         if (!S.vg) { S.vg = ctx.createRadialGradient(W / 2, H * 0.45, H * 0.28, W / 2, H * 0.45, H * 0.78); S.vg.addColorStop(0, 'rgba(0,0,0,0)'); S.vg.addColorStop(1, 'rgba(0,0,0,.38)'); }
         ctx.fillStyle = S.vg; ctx.fillRect(0, 0, W, H); hud(); banner(t); raf = requestAnimationFrame(frame); return;
       }
+      if (R3) render3(t);
       ground(); pitch();
       const bat = S.view === 'bat', farZ = bat ? PL : 0;
       // far stumps then far figure
@@ -629,9 +709,9 @@
     function setTq(q) { S.lastTq = q; }
     function idle(h) { S.mode = 'idle'; S.d = null; S.post = null; S.swing = null; S.banner = null; S.stumpHit = null; S.meter = null; S.ringOn = false; ctl.innerHTML = ''; if (h) { S.hud = h.hud; S.field = h.field; S.batter = h.batter; S.bowler = h.bowler; } }
     function note(t) { S.waitNote = t || ''; }
-    function destroy() { dead = true; cancelAnimationFrame(raf); clearInterval(S.autoLeave); document.removeEventListener('keydown', key); }
+    function destroy() { dead = true; cancelAnimationFrame(raf); clearInterval(S.autoLeave); document.removeEventListener('keydown', key); if (R3) R3.dispose(); }
     raf = requestAnimationFrame(frame);
-    return { bat, bowl, result, idle, note, destroy, setTq, offerReplay, state: S };
+    return { bat, bowl, result, idle, note, destroy, setTq, offerReplay, state: S, r3: R3 };
   }
   root.CricketArcade = { create, region, timingName };
 })(typeof window !== 'undefined' ? window : globalThis);

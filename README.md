@@ -22,6 +22,11 @@ Open `index.html` in a browser. There is no build step and no server. It works o
 - **Records by category**: click any player in *Players* to see their record per category (Career per format, and each tournament per format). In a live match, each batter and the bowler show their record for that match's category.
 - **Stats and records**: career batting, bowling and fielding per format, team records, leaderboards (switchable by competition), and full saved scorecards.
 
+## World events and tournament squads
+- **World Events** page: dated snapshot (7 Dec 2026, with source links) of recent results, ICC rankings, the World Test Championship and World Cup 2027 qualification, plus one-click set-up of the real competitions: ODI World Cup 2027, T20 World Cup, Champions Trophy, World Test Championship, women's World Cups, IPL, BBL, PSL, SA20, ILT20, The Hundred, WPL, WBBL and the Sri Lanka Major League.
+- **Tournament squads**: when you pick the team you play as, you also pick its squad by the tournament's rules (ICC events exactly 15, Test events 13-18, franchise leagues 15-25, club 11-16). The squad must be able to field a valid XI, and you pick your XI from it for every match.
+- Squad pools are 25-36 players per men's nation, 14-25 per women's nation, 12-25 per franchise team and 11 per club. Add more in Teams & Data.
+
 ## Notes on team strength
 - **Sri Lanka** is rated mid-table and flagged *unpredictable*: bigger match-day form swings and fearless chasing, so they can beat any side (or lose to any side). About 1 match in 10 is a "hot day" when they can chase almost any target. Big chases are rarer for every other team.
 - ODI and Club games now play at their own pace (fewer boundaries and wickets than T20), instead of feeling like T20.

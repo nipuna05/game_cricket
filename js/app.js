@@ -50,7 +50,7 @@
   const fmtOpts = (sel, list) => (list || Object.keys(E.FORMATS)).map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${k === 'CUSTOM' ? 'Custom overs…' : E.FORMATS[k].name}</option>`).join('');
 
   /* ---------- router ---------- */
-  const pages = { home, play, arcade, tournaments, players, records, manage };
+  const pages = { home, world, play, arcade, tournaments, players, records, manage };
   function route() {
     clearInterval(timer); timer = null;
     const p = (location.hash || '#home').slice(1).split('/')[0];
@@ -232,6 +232,47 @@
     })();
   }
 
+
+  /* ---------- world events: real competitions as one-click tournaments + a dated news snapshot ---------- */
+  const MEN12 = ['IND', 'AUS', 'ENG', 'RSA', 'NZL', 'PAK', 'SL', 'WI', 'BAN', 'AFG', 'IRE', 'ZIM'];
+  const PRESETS = () => {
+    const ids = (cat, lg) => teamList().filter(t => t.cat === cat && (!lg || t.league === lg)).map(t => t.id);
+    const lg = (cat, code, name, fmt) => ({ title: name, note: ids(cat, code).length + ' teams · league + play-offs · ' + fmt, name, cat, type: 'league', format: fmt, teams: ids(cat, code) });
+    return [
+      { title: "ICC Men's Cricket World Cup 2027 (ODI)", note: '12 of the 14 real teams (USA, Scotland, Netherlands, Oman are not in the game) · 2 groups, semi-finals, final', name: "ICC Men's Cricket World Cup 2027", cat: 'MEN', type: 'groups', format: 'ODI', teams: ['RSA', 'ZIM', 'IND', 'AUS', 'ENG', 'NZL', 'PAK', 'SL', 'BAN', 'AFG', 'WI', 'IRE'] },
+      { title: "ICC Men's T20 World Cup", note: 'all 12 nations in the game (the real event has 20) · 2 groups, semi-finals, final', name: "ICC Men's T20 World Cup", cat: 'MEN', type: 'groups', format: 'T20', teams: MEN12 },
+      { title: 'ICC Champions Trophy (ODI)', note: '8 teams (the 2025 field) · groups, semi-finals, final', name: 'ICC Champions Trophy', cat: 'MEN', type: 'groups', format: 'ODI', teams: ['AFG', 'AUS', 'BAN', 'ENG', 'IND', 'NZL', 'PAK', 'RSA'] },
+      { title: 'ICC World Test Championship 2025-27', note: 'the 9 WTC nations · round-robin league of Tests + play-offs (long: use "simulate all")', name: 'ICC World Test Championship 2025-27', cat: 'MEN', type: 'league', format: 'TEST', teams: ['IND', 'AUS', 'ENG', 'RSA', 'NZL', 'PAK', 'SL', 'WI', 'BAN'] },
+      { title: "ICC Women's T20 World Cup", note: 'all 10 women\'s nations in the game · 2 groups, semi-finals, final', name: "ICC Women's T20 World Cup", cat: 'WOMEN', type: 'groups', format: 'T20', teams: ids('WOMEN') },
+      { title: "ICC Women's Cricket World Cup (ODI)", note: 'all 10 women\'s nations in the game · 2 groups, semi-finals, final', name: "ICC Women's Cricket World Cup", cat: 'WOMEN', type: 'groups', format: 'ODI', teams: ids('WOMEN') },
+      lg('FRANCHISE', 'IPL', 'Indian Premier League', 'T20'), lg('FRANCHISE', 'BBL', 'Big Bash League', 'T20'), lg('FRANCHISE', 'PSL', 'Pakistan Super League', 'T20'), lg('FRANCHISE', 'SA20', 'SA20', 'T20'),
+      lg('FRANCHISE', 'ILT20', 'ILT20 (UAE)', 'T20'), lg('FRANCHISE', 'HUN', 'The Hundred (men, as T20)', 'T20'),
+      lg('WFRANCHISE', 'WPL', "Women's Premier League", 'T20'), lg('WFRANCHISE', 'WBBL', "Women's Big Bash League", 'T20'), lg('WFRANCHISE', 'HUNW', 'The Hundred (women, as T20)', 'T20'),
+      { title: 'Sri Lanka Major League (30 overs)', note: '13 real clubs · league + play-offs', name: 'Sri Lanka Major League', cat: 'CLUB', type: 'league', format: 'CLUB', teams: ids('CLUB') }
+    ].map(x => Object.assign(x, { teams: x.teams.filter(id => teamById(id)) }));
+  };
+  function world() {
+    const pre = PRESETS();
+    const L = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${esc(t)}</a>`;
+    view.innerHTML = `<h1>World events</h1><div class="mut small">Snapshot taken 7 Dec 2026 from public web sources (links below). Live numbers may differ: check the sources for the latest.</div>
+      <div class="grid g2" style="margin-top:10px">
+      <div class="card"><h2>Recent results</h2><ul class="small">
+        <li><b>Men's T20 World Cup 2026</b>: India beat New Zealand by 96 runs in the final (Ahmedabad, 8 Mar 2026), the first team to defend the title and win it three times. ${L('https://www.aljazeera.com/sports/2026/3/8/t20-world-cup-final-india-defeat-new-zealand-by-96-runs-for-third-title', 'Al Jazeera')}</li>
+        <li><b>Sri Lanka in England 2026</b>: England won the ODI series 2-1 and the T20I series 3-0. ${L('https://www.cricinfo.com/series/sri-lanka-in-england-2026-1496567', 'Cricinfo')}</li></ul></div>
+      <div class="card"><h2>ICC team rankings (men, early Dec 2026)</h2><table class="small"><tr><th class="l">Format</th><th class="l">Top of the table (rating)</th></tr>
+        <tr><td class="l">Test</td><td class="l">South Africa 125 · Australia 122 · New Zealand 106 · India 105</td></tr>
+        <tr><td class="l">ODI</td><td class="l">India 116 · New Zealand 107 · South Africa 106 · Pakistan 104</td></tr>
+        <tr><td class="l">T20I</td><td class="l">England 269 · India 267 · Australia 260</td></tr></table>
+        <div class="small mut">${L('https://www.cricinfo.com/rankings/icc-team-ranking', 'Cricinfo rankings')} · ${L('https://en.wikipedia.org/wiki/ICC_Men%27s_T20I_Team_Rankings', 'Wikipedia T20I')}. Only the top places were available. The game's team strengths were nudged slightly towards these.</div></div>
+      <div class="card"><h2>World Test Championship 2025-27</h2><p class="small">South Africa and Australia lead the table, with New Zealand, India and England chasing (sources differ on exact points). Win 12, tie 6, draw 4. ${L('https://www.cricinfo.com/series/icc-world-test-championship-2025-2027-1472510/points-table-standings', 'Cricinfo table')}</p></div>
+      <div class="card"><h2>Men's Cricket World Cup 2027</h2><p class="small">2 Oct to 21 Nov 2027 in South Africa, Zimbabwe and Namibia, 14 teams. Through: South Africa and Zimbabwe (hosts); Afghanistan, Australia, Bangladesh, England, India, New Zealand, Pakistan, Sri Lanka (rankings); West Indies, Ireland, USA, Scotland, Netherlands, Oman. Four places remain via the Qualifier Playoff. ${L('https://en.wikipedia.org/wiki/2027_Cricket_World_Cup_qualification', 'Wikipedia')}</p></div></div>
+      <h2 style="margin-top:14px">Play the real competitions</h2><div class="mut small">Opens the tournament setup pre-filled. Pick the team you play as (or none to simulate everything) and create it. Records are kept separately per tournament.</div>
+      <div class="grid g2" style="margin-top:8px">${pre.map((x, i) => `<div class="card"><div class="sb"><div><b>${esc(x.title)}</b><div class="mut small">${esc(x.note)}</div></div><button class="pri" data-pre="${i}">Set up</button></div></div>`).join('')}</div>`;
+    view.querySelectorAll('[data-pre]').forEach(b => b.onclick = () => {
+      const x = pre[+b.dataset.pre]; Object.assign(TS, { name: x.name, cat: x.cat, type: x.type, format: x.format, teams: x.teams.slice(), me: '', squad: null }); location.hash = '#tournaments/new';
+    });
+  }
+
   /* ---------- play page ---------- */
   const PS = { ov: 15, cat: 'MEN', fmt: 'T20', pitch: 'balanced', me: 'IND', opp: 'AUS' };
   function play() {
@@ -392,7 +433,7 @@
   /* ---------- tournaments (each keeps its own records) ---------- */
   const TT = { league: 'League (round robin + play-offs)', groups: 'World Cup style (2 groups + semi-finals + final)', knockout: 'Knockout (single elimination)', series: 'Bilateral series / Championship (2 teams)' };
   const tfmt = (type, cat) => ['T10'].concat(CATFMT[cat]).filter(k => !(E.FORMATS[k].test && (type === 'groups' || type === 'knockout'))).concat('CUSTOM');
-  const TS = { ov: 15, name: '', cat: 'MEN', type: 'league', format: 'T20', teams: null, me: '', n: 3, career: false };
+  const TS = { squad: null, ov: 15, name: '', cat: 'MEN', type: 'league', format: 'T20', teams: null, me: '', n: 3, career: false };
   const stageName = s => ({ L: 'League', SF: 'Semi-final', F: 'Final', QF: 'Quarter-final' }[s] || s);
   const tname = id => (teamById(id) || { name: id }).name;
   function tournaments() {
@@ -411,6 +452,26 @@
         <div class="row"><a href="#tournaments/${T.id}"><button class="pri">Open</button></a><button data-rec="${T.id}">Records</button></div></div></div>`).reverse().join('') || '<div class="card mut">No tournaments yet.</div>'}`;
     view.querySelectorAll('[data-rec]').forEach(b => b.onclick = () => { RC.scope = b.dataset.rec; location.hash = '#records'; });
   }
+  /* squad rules per tournament: ICC events 15, Test/WTC up to 18, franchise leagues 15-25, club 11-16, other 12-25 */
+  function squadRule(o) {
+    const nm = (o.name || '').toLowerCase(), f = E.FORMATS[o.format] || {};
+    if (o.cat === 'FRANCHISE' || o.cat === 'WFRANCHISE') return { min: 15, max: 25, label: 'franchise squad: 15 to 25 players' };
+    if (o.cat === 'CLUB') return { min: 11, max: 16, label: 'club squad: 11 to 16 players' };
+    if (/world cup|champions trophy|world championship|asia cup/.test(nm) && !f.test) return { min: 15, max: 15, label: 'ICC event squad: exactly 15 players' };
+    if (f.test) return { min: 13, max: 18, label: 'Test squad: 13 to 18 players' };
+    return { min: 12, max: 25, label: 'squad: 12 to 25 players' };
+  }
+  function squadErrors(team, ids, rule, fmt) {
+    const pl = team.players.filter(p => ids.includes(p.id)), errs = [];
+    if (pl.length < rule.min || pl.length > rule.max) errs.push('Select ' + (rule.min === rule.max ? 'exactly ' + rule.min : rule.min + ' to ' + rule.max) + ' players (' + pl.length + ' selected).');
+    else { const e = E.validateXI(E.autoPickXI(pl, fmt), fmt); if (e.length) errs.push('The squad cannot field a valid XI: ' + e[0]); }
+    return errs;
+  }
+  const autoSquad = (team, rule, fmt) => {
+    const first = E.autoPickXI(team.players, fmt), ids = first.map(p => p.id);
+    team.players.slice().sort((a, b) => rating(b) - rating(a)).forEach(p => { if (ids.length < rule.max && !ids.includes(p.id)) ids.push(p.id); });
+    return ids;
+  };
   function tourSetup() {
     const teams = teamList().filter(t => t.players.length >= 11 && t.cat === TS.cat);
     if (!TS.teams) TS.teams = teams.filter(t => t.id.indexOf('DREAM') !== 0).slice(0, 8).map(t => t.id);
@@ -431,14 +492,28 @@
         ${Object.keys(groups).length > 1 ? Object.keys(groups).map((g, i) => `<button class="sm" data-grp="${i}">Only ${esc(g)}</button>`).join('') : ''}</div>
       ${Object.entries(groups).map(([g, ts]) => `<h3 class="mut">${esc(g)}</h3><div class="row">${ts.map(t => `<label style="color:var(--txt)"><input type="checkbox" class="tc" value="${t.id}" ${TS.teams.includes(t.id) ? 'checked' : ''}> ${esc(t.name)}</label>`).join('')}</div>`).join('')}
       <p class="mut small">Teams only play inside their category. Custom teams you add in Teams &amp; Data appear here. Test/4-day matches are available in leagues and series; draws give 1 point each.</p>
+      ${(() => {
+        if (!TS.me) return '';
+        const mt = teamById(TS.me), fm = TS.format === 'CUSTOM' ? E.customKey(TS.ov) : TS.format, rule = squadRule({ name: TS.name, cat: TS.cat, format: fm });
+        if (!mt || !E.FORMATS[fm]) return '';
+        if (!TS.squad) TS.squad = autoSquad(mt, rule, fm);
+        const pool = mt.players.slice().sort((a, b) => rating(b) - rating(a));
+        return `<h3>Your squad: ${esc(mt.name)} <span class="mut small">(${esc(rule.label)})</span></h3>
+          <div class="row"><span id="sqc" class="${TS.squad.length >= rule.min && TS.squad.length <= rule.max ? 'ok' : 'err'}">${TS.squad.length} selected</span><button class="sm" id="sqa">Auto-pick best ${rule.max}</button><button class="sm" id="sqx">Clear</button>
+          <span class="mut small">${pool.length} players available. You pick your XI from this squad for every match.</span></div>
+          <div class="list" style="max-height:260px;overflow:auto;margin-top:6px">${pool.map(p => `<label class="prow" style="color:var(--txt);cursor:pointer"><span class="nm"><input type="checkbox" class="sqp" value="${p.id}" ${TS.squad.includes(p.id) ? 'checked' : ''}> ${esc(p.name)}${p.keeper && p.role !== 'WK' ? ' (keeps)' : ''}</span><span class="tag ${p.role}">${p.role}</span><span class="mut small">${p.bat}/${p.bowl}</span></label>`).join('')}</div>`;
+      })()}
       <label style="color:var(--txt)"><input type="checkbox" id="tcar" ${TS.career ? 'checked' : ''}> Also count these matches in the main career player/team records (off = kept only in this tournament)</label>
       <div style="margin-top:10px"><button class="pri" id="tgo">Create tournament</button> <a href="#tournaments"><button>Cancel</button></a></div><div id="te" class="err"></div></div>`;
     const keep = () => { TS.name = $('#tn').value; TS.type = $('#tt').value; TS.me = $('#tme').value; TS.format = $('#tf').value; if ($('#tov')) TS.ov = +E.customKey($('#tov').value).slice(1); TS.me = $('#tme').value; if ($('#tm')) TS.n = +$('#tm').value || 3; TS.career = $('#tcar').checked; TS.teams = [...document.querySelectorAll('.tc:checked')].map(x => x.value); };
     $('#tt').onchange = () => { keep(); tourSetup(); }; $('#tcar').onchange = keep;
-    $('#tcat').onchange = () => { keep(); TS.cat = $('#tcat').value; TS.teams = null; TS.me = ''; tourSetup(); };
+    $('#tcat').onchange = () => { keep(); TS.cat = $('#tcat').value; TS.teams = null; TS.me = ''; TS.squad = null; tourSetup(); };
     view.querySelectorAll('[data-grp]').forEach(b => b.onclick = () => { keep(); TS.teams = (Object.values(groups)[+b.dataset.grp]).map(t => t.id); tourSetup(); });
-    ['#tn', '#tme'].forEach(s => $(s).onchange = keep);
-    $('#tf').onchange = () => { keep(); tourSetup(); }; if ($('#tov')) $('#tov').onchange = keep;
+    $('#tn').onchange = keep; $('#tme').onchange = () => { keep(); TS.squad = null; tourSetup(); };
+    const sqKeep = () => { TS.squad = [...document.querySelectorAll('.sqp:checked')].map(x => x.value); const c = $('#sqc'); if (c) c.textContent = TS.squad.length + ' selected'; };
+    document.querySelectorAll('.sqp').forEach(c => c.onchange = sqKeep);
+    if ($('#sqa')) { $('#sqa').onclick = () => { keep(); TS.squad = null; tourSetup(); }; $('#sqx').onclick = () => { keep(); TS.squad = []; tourSetup(); }; }
+    $('#tf').onchange = () => { keep(); TS.squad = null; tourSetup(); }; if ($('#tov')) $('#tov').onchange = () => { keep(); TS.squad = null; };
     document.querySelectorAll('.tc').forEach(c => c.onchange = keep);
     $('#sa').onclick = () => { keep(); TS.teams = teams.filter(t => t.id.indexOf('DREAM') !== 0).map(t => t.id); tourSetup(); };
     $('#sn').onclick = () => { keep(); TS.teams = []; tourSetup(); };
@@ -450,9 +525,11 @@
       if (TS.type === 'league' && n < 3) return err('A league needs at least 3 teams.');
       if (n < 2) return err('Pick at least 2 teams.');
       if (TS.me && !TS.teams.includes(TS.me)) return err('"You play as" team must be in the tournament.');
-      const T = Object.assign(S.cont(), { id: 'T' + Date.now(), cat: TS.cat, n: TS.n, career: TS.career, name: TS.name.trim(), type: TS.type, format: TS.format === 'CUSTOM' ? E.customKey(TS.ov) : TS.format, teamIds: TS.teams.slice(), me: TS.me || null, fixtures: [], champion: null, done: false, created: Date.now(), pending: [], groups: null });
+      const fmK = TS.format === 'CUSTOM' ? E.customKey(TS.ov) : TS.format;
+      if (TS.me) { const se = squadErrors(teamById(TS.me), TS.squad || [], squadRule({ name: TS.name, cat: TS.cat, format: fmK }), fmK); if (se.length) return err(se[0]); }
+      const T = Object.assign(S.cont(), { id: 'T' + Date.now(), cat: TS.cat, n: TS.n, career: TS.career, name: TS.name.trim(), type: TS.type, format: TS.format === 'CUSTOM' ? E.customKey(TS.ov) : TS.format, teamIds: TS.teams.slice(), me: TS.me || null, squad: TS.me ? TS.squad.slice() : null, fixtures: [], champion: null, done: false, created: Date.now(), pending: [], groups: null });
       buildFixtures(T);
-      S.get().tournaments.push(T); S.save(); TS.name = ''; TS.teams = null; location.hash = '#tournaments/' + T.id;
+      S.get().tournaments.push(T); S.save(); TS.name = ''; TS.teams = null; TS.squad = null; location.hash = '#tournaments/' + T.id;
     };
   }
   function rr(ids, group) {
@@ -542,7 +619,8 @@
   }
   function runMatchAuto(T, f) {
     const A = teamById(f.a), B = teamById(f.b), fmt = T.format;
-    const xiFor = t => { const s = savedXI(t, fmt); return t.id === T.me && s.length === 11 && !E.validateXI(s, fmt).length ? s : aiXI(t, fmt); };
+    const sqOf = t => t.id === T.me && T.squad && T.squad.length ? Object.assign({}, t, { players: t.players.filter(p => T.squad.includes(p.id)) }) : t;
+    const xiFor = t => { const tt = sqOf(t), s = savedXI(tt, fmt); return t.id === T.me && s.length === 11 && !E.validateXI(s, fmt).length && s.every(p => tt.players.some(q => q.id === p.id)) ? s : aiXI(tt, fmt); };
     const m = new E.Match({ format: fmt, teamA: teamLite(A), teamB: teamLite(B), xiA: xiFor(A), xiB: xiFor(B), pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], women: !!A.women });
     m.doToss(0, Math.random() < 0.5 ? 'heads' : 'tails'); m.start(m.chooseAI(m.tossWinner)); m.playAll(); return m;
   }
@@ -554,7 +632,8 @@
   function playMine(T, f) {
     const meT = teamById(T.me), oppId = f.a === T.me ? f.b : f.a, opp = teamById(oppId), meFirst = f.a === T.me;
     view.innerHTML = `<h1>${esc(meT.name)} v ${esc(opp.name)} <span class="tag">${esc(stageName(f.stage))}</span></h1><div id="pk"></div>`;
-    picker($('#pk'), { team: meT, fmt: T.format, title: 'Your XI', onStart: (xi, cap) => {
+    const sqT = T.squad && T.squad.length ? Object.assign({}, meT, { players: meT.players.filter(p => T.squad.includes(p.id)) }) : meT;
+    picker($('#pk'), { team: sqT, fmt: T.format, title: 'Your XI (from your tournament squad of ' + sqT.players.length + ')', onStart: (xi, cap) => {
       const oxi = aiXI(opp, T.format);
       openMatch({ format: T.format, women: !!meT.women, pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], teams: [meT, opp], xis: [xi, oxi], caps: [cap, oxi[0]], tag: T.name + ' · ' + stageName(f.stage), tournament: T.id, back: '#tournaments/' + T.id,
         onDone: m => {

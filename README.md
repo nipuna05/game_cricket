@@ -23,7 +23,7 @@ Open `index.html` in a browser. There is no build step and no server. It works o
 - **Stats and records**: career batting, bowling and fielding per format, team records, leaderboards (switchable by competition), and full saved scorecards.
 
 ## Notes on team strength
-- **Sri Lanka** is rated mid-table and flagged *unpredictable*: bigger match-day form swings and fearless chasing, so they can beat any side (or lose to any side).
+- **Sri Lanka** is rated mid-table and flagged *unpredictable*: bigger match-day form swings and fearless chasing, so they can beat any side (or lose to any side). About 1 match in 10 is a "hot day" when they can chase almost any target. Big chases are rarer for every other team.
 - ODI and Club games now play at their own pace (fewer boundaries and wickets than T20), instead of feeling like T20.
 
 ## Data notes

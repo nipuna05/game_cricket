@@ -116,6 +116,7 @@
       this.wkMult = (this.fmt.test ? 0.55 + 0.9 * this.rng() : 0.85 + 0.3 * this.rng()) * (this.pitch === 'flat' ? 0.85 : this.pitch === 'green' ? 1.1 : 1);
       /* match-day form swing for each side; volatile teams (e.g. Sri Lanka) swing much more, so they can beat anyone or lose to anyone */
       this.swing = [o.teamA, o.teamB].map(t => (this.rng() - 0.5) * (t && t.volatile ? 22 : 5));
+      this.hot = [o.teamA, o.teamB].map(t => !!(t && t.volatile) && this.rng() < 0.10);   // a 'hot day' for a volatile side: capable of a record chase
       this.rainLost = this.fmt.test && this.rng() < 0.6 ? Math.floor(this.rng() * 150) * 6 : 0;
       this.stats = { catches: {}, stumpings: {}, runouts: {} };
     }
@@ -155,7 +156,13 @@
     batEff(inn, b) {
       const eye = Math.min(1, b.balls / (this.fmt.test ? 30 : 12));
       let v = b.p.bat - (this.fmt.test ? 8 : this.fmt.key === 'ODI' ? 5 : 3) * (1 - eye) + this.swing[inn.bi];
-      if (inn.target && this.teams[inn.bi].volatile) v += 3;   // fearless chasers
+      if (inn.target && !this.fmt.test && !inn.superOver) {   // chasing pressure: a required rate far above par drags the batters down
+        const bl = Math.max(1, inn.maxBalls - inn.balls), rrr = (inn.target - inn.runs) / bl * 6;
+        let pr = clamp((rrr - this.fmt.par * 1.15) * 3.2, 0, 16);
+        if (this.teams[inn.bi].volatile) pr *= this.hot[inn.bi] ? 0 : 0.5;
+        v -= pr;
+      }
+      if (inn.target && this.teams[inn.bi].volatile) v += 1 + (this.hot[inn.bi] ? 9 : 0);   // fearless chasers; on a hot day they can chase anything
       if (this.pitch === 'flat') v += 3; if (this.pitch === 'green') v -= 2;
       if (this.fmt.club) v = 55 + (v - 55) * 0.7;
       return v;

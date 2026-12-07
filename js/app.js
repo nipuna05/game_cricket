@@ -47,7 +47,7 @@
     const ks = new Set(Object.keys(E.FORMATS).filter(k => !/^X\d+$/.test(k))), add = C => Object.values(C.players || {}).forEach(p => Object.keys(p.f).forEach(k => ks.add(k)));
     add(S.get()); S.get().tournaments.forEach(add); return [...ks];
   }
-  const fmtOpts = (sel, list) => (list || Object.keys(E.FORMATS)).map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${k === 'CUSTOM' ? 'Custom overs…' : E.FORMATS[k].name}</option>`).join('');
+  const fmtOpts = (sel, list) => (list || Object.keys(E.FORMATS)).map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${k === 'CUSTOM' ? 'Custom overs…' : k === 'PRACTICE' ? 'Practice match (custom overs)' : E.FORMATS[k].name}</option>`).join('');
 
   /* ---------- router ---------- */
   const pages = { home, world, play, arcade, tournaments, players, records, manage };
@@ -152,12 +152,13 @@
     const inCat = teamList().filter(t => t.cat === AS.cat);
     if (!inCat.some(t => t.id === AS.me)) AS.me = inCat[0].id;
     if (!inCat.some(t => t.id === AS.opp) || AS.opp === AS.me) AS.opp = (inCat.find(t => t.id !== AS.me) || inCat[0]).id;
-    const fl = CATFMT[AS.cat].concat('CUSTOM'); if (fl.indexOf(AS.fmt) < 0) AS.fmt = fl[0];
+    const fl = CATFMT[AS.cat].concat('CUSTOM', 'PRACTICE'); if (fl.indexOf(AS.fmt) < 0) AS.fmt = fl[0];
     const me = teamById(AS.me), pls = me.players.slice().sort((a, b) => rating(b) - rating(a)); if (!pls.some(p => p.id === AS.pid)) AS.pid = pls[0].id;
     view.innerHTML = `<h1>Play as a player</h1><div class="card"><p class="mut">Pick one player, or the whole team, and play the innings and the overs yourself, from a behind-the-batter view with animated characters. Time your shots to score, aim and release your deliveries to take wickets. Every other ball is simulated.</p>
       <div class="row"><div><label>Category</label><select id="ac">${catOptions(AS.cat)}</select></div>
       <div><label>Format</label><select id="af">${fmtOpts(AS.fmt, fl)}</select></div>
-      ${AS.fmt === 'CUSTOM' ? `<div><label>Overs (2-50)</label><input id="aov" type="number" min="2" max="50" value="${AS.ov}" style="width:80px"></div>` : ''}
+      ${AS.fmt === 'CUSTOM' || AS.fmt === 'PRACTICE' ? `<div><label>Overs (${AS.fmt === 'PRACTICE' ? 1 : 2}-50)</label><input id="aov" type="number" min="${AS.fmt === 'PRACTICE' ? 1 : 2}" max="50" value="${AS.ov}" style="width:80px"></div>` : ''}
+      ${AS.fmt === 'PRACTICE' ? `<div><label>Practise</label><select id="apm"><option value="both" ${AS.pm === 'both' || !AS.pm ? 'selected' : ''}>Batting and bowling</option><option value="bat" ${AS.pm === 'bat' ? 'selected' : ''}>Batting only</option><option value="bowl" ${AS.pm === 'bowl' ? 'selected' : ''}>Bowling only</option></select></div><div><label>Wickets</label><select id="apw"><option value="normal" ${AS.pw !== 'unl' ? 'selected' : ''}>Normal (10)</option><option value="unl" ${AS.pw === 'unl' ? 'selected' : ''}>Unlimited (keep batting)</option></select></div>` : ''}
       <div><label>Pitch</label><select id="ap">${Object.entries(E.PITCHES).map(([k, v]) => `<option value="${k}" ${k === AS.pitch ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div><label>Your team</label><select id="am">${teamOptions(AS.cat, AS.me)}</select></div>
       <div><label>Opponent</label><select id="ao">${teamOptions(AS.cat, AS.opp)}</select></div>
@@ -165,10 +166,10 @@
       ${AS.mode === 'team' ? '' : `<div><label>Your player</label><select id="apl">${pls.map(p => `<option value="${p.id}" ${p.id === AS.pid ? 'selected' : ''}>${esc(p.name)} (${p.role} ${p.bat}/${p.bowl})</option>`).join('')}</select></div>`}
       <button class="pri" id="ago">Start</button></div><div id="aerr" class="err"></div>
       <p class="small mut">Controls: batting: stroke keys play a named shot at once (A defend, S straight drive, D cover drive, F square cut, Q pull, W flick, E sweep, R hook, X lofted straight, C lofted cover, Z push, V late cut, T reverse sweep), or arrow keys/slider set the direction, 1-4 choose Defend/Push/Drive/Loft, Space (or tap) swings. Bowling: choose the delivery, aim the marker, Space to run in, Space again to release in the green zone.</p></div>`;
-    const re = () => { AS.cat = $('#ac').value; AS.fmt = $('#af').value; if ($('#aov')) AS.ov = +E.customKey($('#aov').value).slice(1); AS.pitch = $('#ap').value; AS.me = $('#am').value; AS.opp = $('#ao').value; AS.mode = $('#amode').value; if ($('#apl')) AS.pid = $('#apl').value; arcade(); };
-    ['#ac', '#af', '#ap', '#am', '#ao', '#amode'].concat($('#apl') ? ['#apl'] : []).concat($('#aov') ? ['#aov'] : []).forEach(x => $(x).onchange = re);
+    const re = () => { AS.cat = $('#ac').value; AS.fmt = $('#af').value; if ($('#aov')) AS.ov = +E.customKey($('#aov').value, AS.fmt === 'PRACTICE' ? 1 : 2).slice(1); if ($('#apm')) { AS.pm = $('#apm').value; AS.pw = $('#apw').value; } AS.pitch = $('#ap').value; AS.me = $('#am').value; AS.opp = $('#ao').value; AS.mode = $('#amode').value; if ($('#apl')) AS.pid = $('#apl').value; arcade(); };
+    ['#ac', '#af', '#ap', '#am', '#ao', '#amode'].concat($('#apl') ? ['#apl'] : []).concat($('#aov') ? ['#aov'] : []).concat($('#apm') ? ['#apm', '#apw'] : []).forEach(x => $(x).onchange = re);
     $('#ago').onclick = () => {
-      const FK = AS.fmt === 'CUSTOM' ? E.customKey(AS.ov) : AS.fmt, opp = teamById(AS.opp), team = AS.mode === 'team', focus = team ? { id: null, name: me.name + ' (whole team)', role: 'BAT', all: true } : me.players.find(p => p.id === AS.pid);
+      const prac = AS.fmt === 'PRACTICE', FK = AS.fmt === 'CUSTOM' || prac ? E.customKey(AS.ov, prac ? 1 : 2) : AS.fmt, opp = teamById(AS.opp), team = AS.mode === 'team', focus = team ? { id: null, name: me.name + ' (whole team)', role: 'BAT', all: true } : me.players.find(p => p.id === AS.pid);
       let xi = aiXI(me, FK);
       if (!team && !xi.some(p => p.id === focus.id)) {
         const cand = xi.slice().sort((a, b) => rating(a) - rating(b)); let ok = null;
@@ -178,8 +179,8 @@
       }
       xi.sort((a, b) => (b.bat - (b.role === 'BWL' ? 30 : 0)) - (a.bat - (a.role === 'BWL' ? 30 : 0)));
       const oxi = aiXI(opp, FK);
-      const m = new E.Match({ format: FK, teamA: teamLite(me), teamB: teamLite(opp), xiA: xi, xiB: oxi, capA: xi[0], capB: oxi[0], pitch: AS.pitch, women: !!me.women, focus: { id: focus.id, all: team, bat: true, bowl: true } });
-      arcadeLive(m, { format: FK, tag: (team ? 'Team mode · ' : 'Player mode · ') + focus.name, back: '#arcade', teams: [me, opp] }, focus);
+      const m = new E.Match({ format: FK, teamA: teamLite(me), teamB: teamLite(opp), xiA: xi, xiB: oxi, capA: xi[0], capB: oxi[0], pitch: AS.pitch, women: !!me.women, focus: { id: focus.id, all: team, bat: !prac || AS.pm !== 'bowl', bowl: !prac || AS.pm !== 'bat' }, practice: prac ? { unlimited: AS.pw === 'unl', mode: AS.pm || 'both' } : null });
+      arcadeLive(m, { format: FK, practice: prac, tag: (prac ? 'Practice · ' : team ? 'Team mode · ' : 'Player mode · ') + focus.name, back: '#arcade', teams: [me, opp] }, focus);
     };
   }
   function arcadeLive(m, o, focus) {
@@ -189,8 +190,8 @@
       <div><div class="card" id="bd"></div><div class="card"><h2>Ground</h2><div id="gr"></div></div><div class="card"><h2>Commentary</h2><div class="comm" id="cm"></div><div class="row" style="margin-top:8px"><button id="sk">Auto-finish match</button></div></div></div></div><div id="mx"></div>`;
     const A = CricketArcade.create($('#ar')); window.__arc = A; const G = CricketGround.create($('#gr')); G.setSpeed(2);
     const comm = []; let stopped = false;
-    const w = m.doToss(0, 'heads'); const d = w === 0 ? (focus.role === 'BWL' ? 'bowl' : 'bat') : m.chooseAI(1);
-    comm.push({ t: (w === 0 ? 'You won the toss and chose to ' : o.teams[1].name + ' won the toss and chose to ') + d + '.', c: 'o' }); m.start(d);
+    const pm = m.practice && m.practice.mode, w = m.doToss(0, 'heads'); const d = pm === 'bat' ? (w === 0 ? 'bat' : 'bowl') : pm === 'bowl' ? (w === 0 ? 'bowl' : 'bat') : w === 0 ? (focus.role === 'BWL' ? 'bowl' : 'bat') : m.chooseAI(1);
+    comm.push({ t: pm ? 'Practice match: you ' + (pm === 'bat' ? 'bat first' : pm === 'bowl' ? 'bowl first' : 'play both innings') + (m.practice.unlimited ? ', wickets unlimited.' : '.') : (w === 0 ? 'You won the toss and chose to ' : o.teams[1].name + ' won the toss and chose to ') + d + '.', c: 'o' }); m.start(d);
     const snap = need => {
       const inn = m.cur, f = m.fmt, st = inn.bat[inn.striker].p, bw = inn.bowl[inn.cur || inn.lastBowler] ? inn.bowl[inn.cur || inn.lastBowler].p : { name: '', type: 'f' };
       let l2 = E.overStr(inn.balls) + (f.overs ? '/' + f.overs : '') + ' ov';
@@ -453,10 +454,10 @@
     return `<div class="card"><h2>${esc(title || 'Match awards')}</h2><div class="list">${list.map(a => `<div class="prow"><span class="nm">${AWI[a.k] || '🏅'} <b>${esc(S.AWARDS[a.k])}</b></span><span>${esc(a.name)} <span class="mut small">${esc(a.team || a.nation || '')}</span></span><span class="rt">${esc(a.d || '')}</span></div>`).join('')}</div></div>`;
   }
   function finish(m, o) {
-    if (!m._saved) { m._saved = true; S.recordMatch(m, o.tag, o.tournament); if (o.onDone) o.onDone(m); }
+    if (!m._saved) { m._saved = true; if (!o.practice) S.recordMatch(m, o.tag, o.tournament); if (o.onDone) o.onDone(m); }
     const card = S.cardOf(m);
     if (!$('#mx')) return;   // user navigated away; result is already saved
-    $('#mx').innerHTML = `<div class="banner">${esc(m.result)}</div>
+    $('#mx').innerHTML = `<div class="banner">${esc(m.result)}</div>${o.practice ? '<p class="small mut" style="text-align:center">Practice match: not saved to records.</p>' : ''}
       ${awardsHTML(S.matchAwards(m))}
       <div class="card"><h2>Scorecard</h2>${cardHTML(card)}</div>
       <div class="row">${o.after ? `<button class="pri" id="aft">${esc(o.after.label)}</button>` : ''}<a href="${o.back || '#home'}"><button>${o.after ? 'Leave' : 'Play another'}</button></a><a href="#records"><button>View records</button></a></div>`;

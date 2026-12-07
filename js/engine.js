@@ -14,8 +14,8 @@
     const lerp = (a, b, t) => a + (b - a) * Math.max(0, Math.min(1, t));
     return { key: 'X' + n, name: n + '-over match', overs: n, custom: true, maxBowler: Math.ceil(n / 5), pp: n <= 10 ? Math.ceil(n * 0.3) : Math.round(lerp(6, 10, (n - 20) / 30)), par: n <= 10 ? 10 : n <= 20 ? lerp(10, 8.2, (n - 10) / 10) : lerp(8.2, 5.8, (n - 20) / 30), wk: n <= 20 ? 0.046 : lerp(0.046, 0.030, (n - 20) / 30) };
   }
-  const FORMATS = new Proxy(FORMATS0, { get(t, k) { if (typeof k === 'string' && !(k in t) && /^X\d+$/.test(k)) { const n = +k.slice(1); if (n >= 2 && n <= 50) t[k] = customDef(n); } return t[k]; } });
-  const customKey = n => { n = Math.max(2, Math.min(50, Math.round(+n) || 20)); return 'X' + n; };
+  const FORMATS = new Proxy(FORMATS0, { get(t, k) { if (typeof k === 'string' && !(k in t) && /^X\d+$/.test(k)) { const n = +k.slice(1); if (n >= 1 && n <= 50) t[k] = customDef(n); } return t[k]; } });
+  const customKey = (n, min) => { n = Math.max(min || 2, Math.min(50, Math.round(+n) || 20)); return 'X' + n; };
   /* skill factor q in 0..1 (1 = perfect timing / pinpoint accuracy) -> multipliers on wicket probability and run weights */
   function skillMods(q, role) {
     if (role === 'bat') return q >= 0.85 ? { wk: 0.65, w4: 1.3, w6: 1.4, w0: 0.75 } : q >= 0.55 ? { wk: 0.95 } : q >= 0.3 ? { wk: 1.3, w4: 0.7, w6: 0.5, w0: 1.3 } : { wk: 2.0, w4: 0.4, w6: 0.2, w0: 1.6 };
@@ -135,7 +135,7 @@
       this.teams = [o.teamA, o.teamB];           // {id,name,color}
       this.xi = [o.xiA, o.xiB]; this.captain = [o.capA || o.xiA[0], o.capB || o.xiB[0]];
       this.pitch = o.pitch || 'balanced';
-      this.control = o.control || null; this.focus = o.focus || null; this.opening = o.opening || null;   // opening[0] / [1]: [over1 bowler id, over2 bowler id] for the side fielding that is team 0 / 1
+      this.practice = o.practice || null; this.control = o.control || null; this.focus = o.focus || null; this.opening = o.opening || null;   // opening[0] / [1]: [over1 bowler id, over2 bowler id] for the side fielding that is team 0 / 1
       this.overSet = null; this.women = !!o.women;
       this.rng = o.seed != null ? mulberry(o.seed) : Math.random;
       this.innings = []; this.cur = null; this.totalBalls = 0;
@@ -425,7 +425,8 @@
       }
       if (wicket && ev.wicket) {
         // new batter takes the vacated end, crossing already accounted for in runs
-        if (inn.wkts < inn.maxWkts && inn.next < inn.order.length) {
+        if (this.unlimited(inn)) { const rb = inn.bat[ev.outId]; rb.state = 'in'; rb.out = null; rb.outs = (rb.outs || 0) + 1; }   // practice: the batter carries on after a dismissal
+        else if (inn.wkts < inn.maxWkts && inn.next < inn.order.length) {
           if (!f.test && !inn.superOver) {   // tactics: promote the best of the next three when the finish or an early collapse needs it
           const ov = Math.floor(inn.balls / 6), late = f.overs - ov <= 5, early = ov < f.pp && inn.wkts <= 2;
           if ((late || early) && inn.next + 1 < inn.order.length) {
@@ -502,9 +503,11 @@
       return base + br + (br > 1 ? ' runs.' : ' run.');
     }
 
+    /* practice match with unlimited wickets: the user's batting innings only ends on overs (or the target) */
+    unlimited(inn) { return !!(this.practice && this.practice.unlimited && inn.bi === 0 && !inn.superOver); }
     checkEnd(inn, ev, overDone) {
       const f = this.fmt; let end = false, why = '';
-      if (inn.wkts >= inn.maxWkts || inn.done) { end = true; why = 'all out'; }
+      if ((inn.wkts >= inn.maxWkts && !this.unlimited(inn)) || inn.done) { end = true; why = 'all out'; }
       else if (inn.target && inn.runs >= inn.target) { end = true; why = 'target'; }
       else if (inn.maxBalls && inn.balls >= inn.maxBalls) { end = true; why = 'overs'; }
       if (f.test && !end) {
@@ -530,7 +533,7 @@
     finish(winner, text) { this.finished = true; this.winner = winner; this.result = text; this.say(text); }
     afterInnings(inn, ev, why) {
       const f = this.fmt, nm = i => this.teams[i].name;
-      ev.inningsEnd = nm(inn.bi) + ' ' + inn.runs + (inn.wkts >= 10 || inn.wkts >= inn.maxWkts ? ' all out' : '/' + inn.wkts) + (inn.declared ? ' declared' : '');
+      ev.inningsEnd = nm(inn.bi) + ' ' + inn.runs + ((inn.wkts >= 10 || inn.wkts >= inn.maxWkts) && !this.unlimited(inn) ? ' all out' : '/' + inn.wkts) + (inn.declared ? ' declared' : '');
       if (f.test) return this.afterTest(inn, ev, why);
       const bi = inn.bi, oi = 1 - bi;
       if (inn.superOver) {

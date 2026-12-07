@@ -71,36 +71,32 @@
     return errs;
   }
   function overall(p) { return p.role === 'WK' ? p.bat + 4 : p.role === 'BWL' ? p.bowl : p.role === 'AR' ? (p.bat + p.bowl) / 2 + 8 : p.bat; }
-  /* balanced XI: 1 WK + 5 BAT + 3 AR + 2 BWL (5 bowling options guaranteed), then batting order by role */
+  /* balanced XI by quality: best keeper, the best specialist bowlers, then the best remaining batters / all-rounders; always 5+ bowling options */
   function autoPickXI(pool, fmtKey) {
     const f = FORMATS[fmtKey], used = new Set(), xi = [];
     const take = p => { if (p && !used.has(p.id) && xi.length < 11) { used.add(p.id); xi.push(p); return true; } return false; };
     const by = (arr, fn) => arr.slice().sort((a, b) => fn(b) - fn(a));
     const left = () => pool.filter(p => !used.has(p.id));
+    const bowlScore = p => p.bowl + (p.role === 'AR' ? p.bat * 0.1 : 0), batScore = p => p.bat + (p.role === 'AR' ? p.bowl * 0.1 : 0);
     take(by(pool.filter(isKeeper), p => p.bat + (p.role === 'WK' ? 5 : 0))[0]);
-    by(left().filter(p => p.role === 'BAT'), p => p.bat).slice(0, 5).forEach(take);
-    by(left().filter(p => p.role === 'AR'), p => p.bat + p.bowl).slice(0, 3).forEach(take);
-    by(left().filter(p => p.role === 'BWL'), p => p.bowl).slice(0, 2).forEach(take);
-    // top up to the bowling requirement (AR first), then the best remaining
+    by(left().filter(p => p.role === 'BWL'), bowlScore).slice(0, 3).forEach(take);                       // three frontline bowlers
+    by(left().filter(p => p.role === 'BAT'), p => p.bat).slice(0, 4).forEach(take);                       // four best pure batters
+    by(left().filter(p => p.role === 'AR'), batScore).slice(0, 2).forEach(take);                          // two best all-rounders
+    by(left().filter(p => p.role !== 'WK' && p.role !== 'BWL'), batScore).slice(0, Math.max(0, 10 - xi.length)).forEach(take);   // fill if short
     const nb = f.test ? 4 : 5;
-    while (xi.filter(isBowler).length < nb && left().some(isBowler)) take(by(left().filter(isBowler), p => p.bowl + (p.role === 'AR' ? p.bat * 0.35 : 0))[0]);
+    while (xi.length < 11 && left().some(isBowler)) take(by(left().filter(isBowler), bowlScore)[0]);       // 4th specialist / best bowler left
     by(left(), overall).forEach(take);
+    // guarantee enough bowling options: swap the weakest non-bowling batter for the next best bowler
+    while (xi.filter(isBowler).length < nb && left().some(isBowler)) {
+      const weak = by(xi.filter(p => !isBowler(p) && p.role !== 'WK'), p => -p.bat)[0]; if (!weak) break;
+      xi.splice(xi.indexOf(weak), 1); used.delete(weak.id); take(by(left().filter(isBowler), bowlScore)[0]);
+    }
     return orderXI(xi);
   }
-  /* usual positions: two openers, #3 best, #4 next, all-rounders / keeper in the middle, bowlers last */
+  /* batting order by quality: best batters first (a keeper or all-rounder can open), specialist bowlers last */
   function orderXI(xi) {
     const by = (arr, fn) => arr.slice().sort((a, b) => fn(b) - fn(a));
-    const bats = by(xi.filter(p => p.role === 'BAT'), p => p.bat), wk = xi.filter(p => p.role === 'WK'), ar = by(xi.filter(p => p.role === 'AR'), p => p.bat), bw = by(xi.filter(p => p.role === 'BWL'), p => p.bat);
-    const out = [], put = p => { if (p && !out.includes(p)) out.push(p); };
-    const top = by(xi.filter(p => p.role !== 'BWL'), p => p.bat);
-    const openers = by(bats.length >= 2 ? bats : top, p => p.bat).slice(0, 2);
-    openers.forEach(put);
-    bats.forEach(put);                                   // #3, #4, #5 ...
-    ar.slice(0, 1).forEach(put);                         // #5/#6 all-rounder
-    wk.forEach(put);                                     // #6 keeper
-    ar.slice(1).forEach(put); bw.forEach(put);           // #7 all-rounder, then bowlers by batting
-    xi.forEach(put);
-    return out;
+    return by(xi.filter(p => p.role !== 'BWL'), p => p.bat + (p.role === 'AR' ? -2 : 0)).concat(by(xi.filter(p => p.role === 'BWL'), p => p.bat));
   }
   function posName(i) { return ['Opener', 'Opener', '#3', '#4', '#5', '#6', '#7', '#8', 'Tail', 'Tail', 'Tail'][i] || ''; }
 
@@ -181,7 +177,7 @@
     /* effective ratings */
     batEff(inn, b) {
       const eye = Math.min(1, b.balls / (this.fmt.test ? 30 : 12));
-      let v = b.p.bat - (this.fmt.test ? 8 : this.fmt.key === 'ODI' ? 5 : 3) * (1 - eye) + this.swing[inn.bi] + (this.fmt.test ? 0 : this.fmt.key === "ODI" ? 4.5 : 5.5);   // re-centres scoring now that AI XIs carry a full bowling attack
+      let v = b.p.bat - (this.fmt.test ? 8 : this.fmt.key === 'ODI' ? 5 : 3) * (1 - eye) + this.swing[inn.bi] + (this.fmt.test ? 0 : this.fmt.key === "ODI" ? 10 : 8);   // re-centres scoring now that AI XIs carry a full bowling attack
       if (inn.target && !this.fmt.test && !inn.superOver) {   // chasing pressure: a required rate far above par drags the batters down
         const bl = Math.max(1, inn.maxBalls - inn.balls), rrr = (inn.target - inn.runs) / bl * 6;
         let pr = clamp((rrr - this.fmt.par * 1.15) * 3.2, 0, 16);

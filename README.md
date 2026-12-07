@@ -45,7 +45,7 @@ Open `index.html` in a browser. There is no build step and no server. It works o
 National sides are set to equal overall strength within their category (see FLATTEN in js/data2.js), so no team is the favourite and any side can beat any side.
 
 ## Squad balance and bowling/batting tactics
-- **Auto-pick** builds a balanced XI (1 WK, 5 BAT, 3 AR, 2 BWL, topped up so there are always enough bowling options) and sets the usual batting order: two openers, #3/#4, an all-rounder, the keeper, then the bowlers. The picker shows each player's position and the role mix.
+- **Auto-pick** takes the best keeper, the three best specialist bowlers, four best batters, two best all-rounders and a fourth bowler, always with 5+ bowling options. Batting order is by quality (a keeper or all-rounder can open), bowlers last.
 - **Opening bowlers**: pick who bowls the 1st and 2nd over (or leave Auto).
 - **Bowling tactics (limited overs)**: quotas are planned (T20 4 overs each, openers return later), the two best bowlers are held back for the death overs, and pressure overs favour the best bowlers who still have overs left.
 - **Batting tactics**: late in the innings or after early powerplay wickets, the best of the next three batters is sent in.

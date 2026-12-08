@@ -204,7 +204,47 @@ HUNW|WEF|Welsh Fire Women|#b91c1c|Sarah Bryce.K~Ella McCaughan.Bs~Rhianna Southb
       }
     });
     teams.forEach(t => t.players.forEach(p => { if (p._keepSeen) p.keeper = true; }));
-    return teams;
+    /* depth pools: every national side gets an 'A' team (domestic first-class / club level) and an Under-19 team. There is no live data feed for these,
+       so the players are GENERATED (made-up names in the style of each country, ratings a step below the senior side). They also act as a player pool the
+       manager can pick a squad from. */
+    const NM = {
+      asia: ['Arjun Kavin Rohan Dev Ishan Nikhil Sameer Tarun Vikram Yash Aman Harsh Kabir Ravi Imran Bilal Hamza Zain Farhan Asad Dilshan Kasun Lahiru Chamika Sachith Nuwan Rashid Naveed Tanvir'.split(' '), 'Perera Silva Fernando Kumar Sharma Patel Singh Reddy Khan Ahmed Hussain Malik Sheikh Rahman Hasan Karim Jayasuriya Bandara Gunawardena Rajapaksa Mendis Nair Iyer Joshi Verma Qureshi Chaudhry Siddiqui Mirza Ali Shah'.split(' ')],
+      anglo: ['Jack Tom Liam Noah Ethan Oliver Harry Charlie Callum Connor Ryan Mitchell Cameron Jordan Blake Hayden Flynn Archie Oscar Max Lachlan Riley Dylan Josh Ben Sam Luke Finn Kyle Reece'.split(' '), 'Smith Jones Taylor Brown Wilson Walker Hughes Evans Murphy Kelly Campbell Stewart Morgan Cooper Bailey Clarke Fraser Mackenzie Reid Hunter Barnes Fisher Watson Spencer Harvey Porter Webb Hall Ellis Grant'.split(' ')],
+      africa: ['Thabo Sipho Tendai Blessing Takudzwa Kagiso Lungi Themba Pieter Johan Ruan Keegan Wayne Tinashe Kudzai Brian Tawanda Luke Dean Jaco Gerrit Hendrik Neil Simon Tshepo Sibusiso Lwazi Anele Kyle Bradley'.split(' '), 'Nkosi Dlamini Moyo Ncube Sibanda Mthembu Khumalo Naidoo Pillay van_der_Merwe Botha Steyn du_Plessis Pretorius Kruger Venter Marais Coetzee Jacobs Mhlanga Chigumba Mutasa Zulu Mokoena Maseko Radebe Ndlovu Hlongwane Meyer'.split(' ')],
+      carib: ['Kemar Jason Andre Shai Roston Devon Nicholas Kyle Alzarri Obed Jomel Keacy Shamar Rovman Brandon Akeal Odean Romario Jayden Tevin Kavem Gudakesh Rahkeem Amir Keon Raymon Joshua Terrance Dominic Anderson'.split(' '), 'Brathwaite Holder Hope Pooran Powell Joseph Walsh Charles King Thomas Smith Cornwall Mayers Motie Seales Shepherd Greaves Lewis Edwards Bonner Pierre Forde Cottrell Permaul Chase Hinds Roach Williams Campbell Hetmyer Allen'.split(' ')],
+      euro: ['Daan Sven Lars Bram Joris Niels Pieter Ruben Teun Mees Finn Jesse Thijs Ties Stijn Max Milan Luca Marco Matteo Jonas Felix Lukas Tobias Anders Erik Mikael Tomas Jakob Oskar'.split(' '), 'de_Jong Bakker Visser Smit Meijer Mulder Bos Vos Peters Hendriks Dekker Brouwer Dijkstra Kuipers Jansen van_Dijk van_Leeuwen Keller Moser Brandt Weber Fischer Rossi Bianchi Conti Larsen Berg Lund Novak Horvat'.split(' ')]
+    };
+    const WF = {
+      asia: 'Ayesha Fatima Sana Nida Aminah Tuba Iram Sidra Kavya Meera Priya Anjali Pooja Divya Nisha Shreya Harini Chamari Anushka Imesha Hasini Nilakshika Sumaiya Rubya Nahida Sharmin Maliha Ritu Rabeya'.split(' '),
+      anglo: 'Emily Chloe Sophie Grace Lucy Ella Mia Amelia Isla Ruby Zara Hannah Lily Phoebe Jessica Abbey Tahlia Georgia Maddie Charlotte Eliza Annabel Freya Holly Imogen Poppy Georgie Bella Skye Tess'.split(' '),
+      africa: 'Thandi Naledi Lerato Palesa Ayanda Zinhle Nomsa Chiedza Rudo Tapiwa Tsholo Lindiwe Karabo Aphiwe Sinazo Refilwe Mpho Anele Busisiwe Zanele Anneke Marizanne Tazmin Chloe Nadine Laura Sinalo Kayla Ayabonga Eliz'.split(' '),
+      carib: 'Shemaine Deandra Stafanie Chedean Aaliyah Kycia Afy Karishma Shabika Mandy Jannillea Qiana Zaida Rashada Shamilia Chinelle Kyshona Tremayne Cherry-Ann Sheneta Britney Djenaba Natasha Aaliyah Kia Jahzara Shakera Ashmini Naijanni Lena'.split(' '),
+      euro: 'Sanne Lotte Fenna Iris Eva Julia Laura Noor Lieke Roos Femke Marit Anouk Maud Isa Sophie Mila Elin Hanna Maja Klara Emma Nina Sara Lea Alina Petra Mara Greta Ines'.split(' ')
+    };
+    const REGION = { IND: 'asia', PAK: 'asia', SL: 'asia', BAN: 'asia', AFG: 'asia', NEP: 'asia', UAE: 'asia', OMA: 'asia', ENG: 'anglo', AUS: 'anglo', NZL: 'anglo', IRE: 'anglo', SCO: 'anglo', CAN: 'anglo', USA: 'anglo', PNG: 'anglo', RSA: 'africa', ZIM: 'africa', NAM: 'africa', WI: 'carib', NED: 'euro' };
+    // [role letter, bowling type] for the 16-player pool: a balanced squad
+    const MIX = [['B', 's'], ['B', 's'], ['B', 's'], ['B', 's'], ['B', 's'], ['K', ''], ['K', ''], ['A', 'm'], ['A', 's'], ['A', 'f'], ['W', 'f'], ['W', 'f'], ['W', 'f'], ['W', 's'], ['W', 's'], ['W', 'm']];
+    const depth = [];
+    teams.filter(t => (t.cat === 'MEN' || t.cat === 'WOMEN') && !t.gen).forEach(par => {
+      const code = par.id.replace(/^W_/, '').replace(/W$/, ''), rg = REGION[code] || REGION[par.id] || 'anglo', women = !!par.women;
+      const top = par.players.map(p => p.role === 'BWL' ? p.bowl : p.role === 'AR' ? (p.bat + p.bowl) / 2 + 6 : p.bat).sort((x, y) => y - x).slice(0, 11);
+      const lvl = top.reduce((x, y) => x + y, 0) / (top.length || 1);
+      [['A', 'A team', 'A teams (generated: domestic first-class / club level)', lvl - 15, 0.9], ['U19', 'Under-19', 'Under-19 teams (generated)', lvl - 27, 0.6]].forEach(([k, label, group, base, spread]) => {
+        const names = new Set(), players = MIX.map(([r, ty], i) => {
+          let nm, n = 0;
+          do { let h = hash(par.id + k + i + '-' + n++); h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; h = (Math.imul(h ^ (h >>> 13), 3266489909) ^ (h >>> 16)) >>> 0; const fl = women ? WF[rg] : NM[rg][0], sl = NM[rg][1]; nm = fl[h % fl.length] + ' ' + sl[(h >>> 9) % sl.length].replace(/_/g, ' '); } while (names.has(nm) && n < 60);
+          names.add(nm);
+          const j = jit(par.id + k + nm, 5) * spread, role = ROLE[r];
+          const bat = role === 'BWL' ? 12 + Math.abs(jit(nm, 3)) : role === 'AR' ? base - 4 + j : role === 'WK' ? base - 2 + j : base + 2 + j - i * 0.6;
+          const bowl = role === 'BWL' ? base + 3 + j : role === 'AR' ? base - 2 + j : role === 'BAT' ? (ty ? 22 : 0) : 0;
+          const p = { id: par.id + '_' + k + '_' + (i + 1), name: nm, nation: par.id, role, bat: Math.max(8, Math.round(bat)), bowl: Math.max(0, Math.round(bowl)), type: role === 'WK' ? '' : ty, gen: true, pool: k };
+          if (role === 'WK') p.keeper = true;
+          return p;
+        });
+        depth.push({ id: par.id + '_' + k, name: par.name + ' ' + label.replace('Under-19', 'U19'), color: par.color, cat: par.cat, group, women, assoc: true, gen: true, youth: k, parent: par.id, players });
+      });
+    });
+    return teams.concat(depth);
   }
   const api = { buildAll, LEAGUES, LEFT_BATTERS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.CricketData2 = api;

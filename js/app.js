@@ -32,6 +32,17 @@
   };
   const catOptions = sel => Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('');
   const teamById = id => teamList().find(t => t.id === id);
+  /* player pools: a senior side can also draw on its generated A team (domestic level) and Under-19 team. pool = { S: senior, A: A team, U: under-19 } */
+  const POOLS = { S: 'Senior squad', A: 'A team', U: 'Under-19' };
+  const depthPlayers = (team, k) => (team && !team.gen ? (teamList().find(t => t.id === team.id + '_' + k) || { players: [] }).players : []);
+  const hasDepth = team => !!team && !team.gen && depthPlayers(team, 'A').length > 0;
+  function withPool(team, pool) {
+    if (!team || team.gen || !hasDepth(team)) return team;
+    const pl = (pool.S === false ? [] : team.players).concat(pool.A ? depthPlayers(team, 'A') : [], pool.U ? depthPlayers(team, 'U19') : []);
+    return Object.assign({}, team, { players: pl });
+  }
+  const poolBoxes = (pool, team) => !hasDepth(team) ? '' : `<div class="row small" style="margin-top:6px"><b>Player pool for ${esc(team.name)}:</b> ${Object.entries(POOLS).map(([k, v]) => `<label style="color:var(--txt)"><input type="checkbox" class="pbx" data-pk="${k}" ${pool[k] !== false && (k === 'S' || pool[k]) ? 'checked' : ''}> ${v}</label>`).join(' ')}<span class="mut">A team and Under-19 players are generated (made-up names, no real data).</span></div>`;
+  const poolRead = pool => { document.querySelectorAll('.pbx').forEach(b => { pool[b.dataset.pk] = b.checked; }); return pool; };
   const teamLite = t => ({ id: t.id, name: t.name, color: t.color, volatile: !!t.volatile });
   const ctlPrefs = () => { const st = S.get(); st.prefs = st.prefs || {}; st.prefs.control = Object.assign({ bat: false, bowl: false, field: false }, st.prefs.control); return st.prefs.control; };
   const ctlActive = () => { const c = ctlPrefs(); return c.bat || c.bowl || c.field ? Object.assign({}, c) : null; };
@@ -345,7 +356,7 @@
   }
 
   /* ---------- play page ---------- */
-  const PS = { ov: 15, cat: 'MEN', fmt: 'T20', pitch: 'balanced', me: 'IND', opp: 'AUS' };
+  const PS = { ov: 15, cat: 'MEN', fmt: 'T20', pitch: 'balanced', me: 'IND', opp: 'AUS', pool: { S: true, A: false, U: false } };
   function play() {
     const inCat = teamList().filter(t => t.cat === PS.cat);
     if (!inCat.some(t => t.id === PS.me)) PS.me = inCat[0].id;
@@ -359,14 +370,15 @@
       <div><label>Pitch</label><select id="pt">${Object.entries(E.PITCHES).map(([k, v]) => `<option value="${k}" ${k === PS.pitch ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       <div><label>Your team</label><select id="me">${teamOptions(PS.cat, PS.me, null, PS.fmt)}</select></div>
       <div><label>Opponent</label><select id="op">${teamOptions(PS.cat, PS.opp, null, PS.fmt)}</select></div>
-      <span class="mut small">T10 is available in Tournaments. Custom overs works for any limited-overs game (not Tests).</span></div></div><div id="pk"></div>`;
-    const re = () => { PS.cat = $('#ct').value; PS.fmt = $('#fm').value; if ($('#ov')) PS.ov = +E.customKey($('#ov').value).slice(1); PS.pitch = $('#pt').value; PS.me = $('#me').value; PS.opp = $('#op').value; play(); };
+      <span class="mut small">T10 is available in Tournaments. Custom overs works for any limited-overs game (not Tests).</span></div>${poolBoxes(PS.pool, teamById(PS.me))}</div><div id="pk"></div>`;
+    const re = () => { PS.cat = $('#ct').value; PS.fmt = $('#fm').value; if ($('#ov')) PS.ov = +E.customKey($('#ov').value).slice(1); PS.pitch = $('#pt').value; if (PS.me !== $('#me').value) PS.pool = { S: true, A: false, U: false }; else poolRead(PS.pool); PS.me = $('#me').value; PS.opp = $('#op').value; play(); };
+    document.querySelectorAll('.pbx').forEach(b => b.onchange = () => { poolRead(PS.pool); if (!PS.pool.S && !PS.pool.A && !PS.pool.U) { PS.pool.S = true; } play(); });
     ['#ct', '#fm', '#pt', '#me', '#op'].concat($('#ov') ? ['#ov'] : []).forEach(s => $(s).onchange = re);
     const FK = PS.fmt === 'CUSTOM' ? E.customKey(PS.ov) : PS.fmt;
-    const me = teamById(PS.me), opp = teamById(PS.opp);
-    if (me.id === opp.id) { $('#pk').innerHTML = '<div class="card err">Choose two different teams.</div>'; return; }
+    const me0 = teamById(PS.me), opp = teamById(PS.opp), me = withPool(me0, PS.pool);
+    if (me0.id === opp.id) { $('#pk').innerHTML = '<div class="card err">Choose two different teams.</div>'; return; }
     if (me.players.length < 11 || opp.players.length < 11) { $('#pk').innerHTML = '<div class="card err">Both teams need at least 11 players (add players in Teams &amp; Data).</div>'; return; }
-    picker($('#pk'), { team: me, fmt: FK, title: 'Your XI (batting order)', onStart: (xi, cap, opening, death) => {
+    picker($('#pk'), { team: me, fmt: FK, title: 'Your XI (batting order)' + (PS.pool.A || PS.pool.U ? ' · pool: ' + me.players.length + ' players' : ''), onStart: (xi, cap, opening, death) => {
       const oxi = aiXI(opp, FK);
       openMatch({ opening, death, format: FK, pitch: PS.pitch, women: !!me.women, teams: [me, opp], xis: [xi, oxi], caps: [cap, defaultCaptain(opp, oxi, FK)], tag: 'Friendly', back: '#play' });
     } });
@@ -602,7 +614,7 @@
   /* ---------- tournaments (each keeps its own records) ---------- */
   const TT = { league: 'League (round robin + play-offs)', groups: 'World Cup style (2 groups + semi-finals + final)', knockout: 'Knockout (single elimination)', series: 'Bilateral series / Championship (2 teams)' };
   const tfmt = (type, cat) => ['T10'].concat(CATFMT[cat]).filter(k => !(E.FORMATS[k].test && (type === 'groups' || type === 'knockout'))).concat('CUSTOM');
-  const TS = { squad: null, ov: 15, name: '', cat: 'MEN', type: 'league', format: 'T20', teams: null, me: '', n: 3, career: false };
+  const TS = { pool: { S: true, A: false, U: false }, squad: null, ov: 15, name: '', cat: 'MEN', type: 'league', format: 'T20', teams: null, me: '', n: 3, career: false };
   const stageName = s => ({ L: 'League', SF: 'Semi-final', F: 'Final', QF: 'Quarter-final' }[s] || s);
   const tname = id => (teamById(id) || { name: id }).name;
   function tournaments() {
@@ -631,7 +643,7 @@
     return { min: 12, max: 25, label: 'squad: 12 to 25 players' };
   }
   function squadErrors(team, ids, rule, fmt) {
-    const pl = team.players.filter(p => ids.includes(p.id)), errs = [];
+    const pl = withPool(team, { S: true, A: true, U: true }).players.filter(p => ids.includes(p.id)), errs = [];
     if (pl.length < rule.min || pl.length > rule.max) errs.push('Select ' + (rule.min === rule.max ? 'exactly ' + rule.min : rule.min + ' to ' + rule.max) + ' players (' + pl.length + ' selected).');
     else { const e = E.validateXI(E.autoPickXI(pl, fmt), fmt); if (e.length) errs.push('The squad cannot field a valid XI: ' + e[0]); }
     return errs;
@@ -665,12 +677,12 @@
         if (!TS.me) return '';
         const mt = teamById(TS.me), fm = TS.format === 'CUSTOM' ? E.customKey(TS.ov) : TS.format, rule = squadRule({ name: TS.name, cat: TS.cat, format: fm });
         if (!mt || !E.FORMATS[fm]) return '';
-        if (!TS.squad) TS.squad = autoSquad(mt, rule, fm);
-        const pool = mt.players.slice().sort((a, b) => rating(b) - rating(a));
-        return `<h3>Your squad: ${esc(mt.name)} <span class="mut small">(${esc(rule.label)})</span></h3>
+        if (!TS.squad) TS.squad = autoSquad(withPool(mt, TS.pool), rule, fm);
+        const pool = withPool(mt, TS.pool).players.slice().sort((a, b) => rating(b) - rating(a));
+        return `${poolBoxes(TS.pool, mt)}<h3>Your squad: ${esc(mt.name)} <span class="mut small">(${esc(rule.label)})</span></h3>
           <div class="row"><span id="sqc" class="${TS.squad.length >= rule.min && TS.squad.length <= rule.max ? 'ok' : 'err'}">${TS.squad.length} selected</span><button class="sm" id="sqa">Auto-pick best ${rule.max}</button><button class="sm" id="sqx">Clear</button>
           <span class="mut small">${pool.length} players available. You pick your XI from this squad for every match.</span></div>
-          <div class="list" style="max-height:260px;overflow:auto;margin-top:6px">${pool.map(p => `<label class="prow" style="color:var(--txt);cursor:pointer"><span class="nm"><input type="checkbox" class="sqp" value="${p.id}" ${TS.squad.includes(p.id) ? 'checked' : ''}> ${esc(p.name)}${p.keeper && p.role !== 'WK' ? ' (keeps)' : ''}</span><span class="tag ${p.role}">${p.role}</span><span class="mut small">${p.bat}/${p.bowl}</span></label>`).join('')}</div>`;
+          <div class="list" style="max-height:260px;overflow:auto;margin-top:6px">${pool.map(p => `<label class="prow" style="color:var(--txt);cursor:pointer"><span class="nm"><input type="checkbox" class="sqp" value="${p.id}" ${TS.squad.includes(p.id) ? 'checked' : ''}> ${esc(p.name)}${p.keeper && p.role !== 'WK' ? ' (keeps)' : ''}${p.pool ? ' <span class="mut small">(' + (p.pool === 'A' ? 'A team' : 'U19') + ')</span>' : ''}</span><span class="tag ${p.role}">${p.role}</span><span class="mut small">${p.bat}/${p.bowl}</span></label>`).join('')}</div>`;
       })()}
       <label style="color:var(--txt)"><input type="checkbox" id="tcar" ${TS.career ? 'checked' : ''}> Also count these matches in the main career player/team records (off = kept only in this tournament)</label>
       <div style="margin-top:10px"><button class="pri" id="tgo">Create tournament</button> <a href="#tournaments"><button>Cancel</button></a></div><div id="te" class="err"></div></div>`;
@@ -678,13 +690,14 @@
     $('#tt').onchange = () => { keep(); tourSetup(); }; $('#tcar').onchange = keep;
     $('#tcat').onchange = () => { keep(); TS.cat = $('#tcat').value; TS.teams = null; TS.me = ''; TS.squad = null; tourSetup(); };
     view.querySelectorAll('[data-grp]').forEach(b => b.onclick = () => { keep(); TS.teams = (Object.values(groups)[+b.dataset.grp]).map(t => t.id); tourSetup(); });
-    $('#tn').onchange = keep; $('#tme').onchange = () => { keep(); TS.squad = null; tourSetup(); };
+    $('#tn').onchange = keep; $('#tme').onchange = () => { keep(); TS.squad = null; TS.pool = { S: true, A: false, U: false }; tourSetup(); };
+    document.querySelectorAll('.pbx').forEach(b => b.onchange = () => { keep(); poolRead(TS.pool); const ids = new Set(withPool(teamById(TS.me), TS.pool).players.map(p => p.id)); TS.squad = null; tourSetup(); });
     const sqKeep = () => { TS.squad = [...document.querySelectorAll('.sqp:checked')].map(x => x.value); const c = $('#sqc'); if (c) c.textContent = TS.squad.length + ' selected'; };
     document.querySelectorAll('.sqp').forEach(c => c.onchange = sqKeep);
     if ($('#sqa')) { $('#sqa').onclick = () => { keep(); TS.squad = null; tourSetup(); }; $('#sqx').onclick = () => { keep(); TS.squad = []; tourSetup(); }; }
     $('#tf').onchange = () => { keep(); TS.squad = null; tourSetup(); }; if ($('#tov')) $('#tov').onchange = () => { keep(); TS.squad = null; };
     document.querySelectorAll('.tc').forEach(c => c.onchange = keep);
-    $('#sa').onclick = () => { keep(); TS.teams = teams.filter(t => t.id.indexOf('DREAM') !== 0).map(t => t.id); tourSetup(); };
+    $('#sa').onclick = () => { keep(); TS.teams = teams.filter(t => t.id.indexOf('DREAM') !== 0 && !t.gen).map(t => t.id); tourSetup(); };
     $('#sn').onclick = () => { keep(); TS.teams = []; tourSetup(); };
     $('#tgo').onclick = () => {
       keep(); const n = TS.teams.length, err = m => $('#te').textContent = m;
@@ -693,7 +706,7 @@
       if (TS.type === 'groups' && n < 6) return err('World Cup style needs at least 6 teams.');
       if (TS.type === 'league' && n < 3) return err('A league needs at least 3 teams.');
       if (n < 2) return err('Pick at least 2 teams.');
-      if (/^TEST/.test(TS.format) && TS.teams.some(id => (teamById(id) || {}).assoc)) return err('Associate nations do not play Tests: untick Netherlands, Scotland, USA, Nepal, UAE, Namibia, Oman, Canada and Papua New Guinea.');
+      if (/^TEST/.test(TS.format) && TS.teams.some(id => (teamById(id) || {}).assoc)) return err('Associate nations, A teams and Under-19 teams do not play Tests: untick them (or pick a limited-overs format).');
       if (TS.me && !TS.teams.includes(TS.me)) return err('"You play as" team must be in the tournament.');
       const fmK = TS.format === 'CUSTOM' ? E.customKey(TS.ov) : TS.format;
       if (TS.me) { const se = squadErrors(teamById(TS.me), TS.squad || [], squadRule({ name: TS.name, cat: TS.cat, format: fmK }), fmK); if (se.length) return err(se[0]); }
@@ -791,7 +804,7 @@
   }
   function runMatchAuto(T, f) {
     const A = teamById(f.a), B = teamById(f.b), fmt = T.format;
-    const sqOf = t => t.id === T.me && T.squad && T.squad.length ? Object.assign({}, t, { players: t.players.filter(p => T.squad.includes(p.id)) }) : t;
+    const sqOf = t => t.id === T.me && T.squad && T.squad.length ? Object.assign({}, t, { players: withPool(t, { S: true, A: true, U: true }).players.filter(p => T.squad.includes(p.id)) }) : t;
     const xiFor = t => { const tt = sqOf(t), s = savedXI(tt, fmt); return t.id === T.me && s.length === 11 && !E.validateXI(s, fmt).length && s.every(p => tt.players.some(q => q.id === p.id)) ? s : aiXI(tt, fmt); };
     const m = new E.Match({ format: fmt, teamA: teamLite(A), teamB: teamLite(B), xiA: xiFor(A), xiB: xiFor(B), pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], women: !!A.women });
     m.doToss(0, Math.random() < 0.5 ? 'heads' : 'tails'); m.start(m.chooseAI(m.tossWinner)); m.playAll(); return m;
@@ -804,7 +817,7 @@
   function playMine(T, f) {
     const meT = teamById(T.me), oppId = f.a === T.me ? f.b : f.a, opp = teamById(oppId), meFirst = f.a === T.me;
     view.innerHTML = `<h1>${esc(meT.name)} v ${esc(opp.name)} <span class="tag">${esc(stageName(f.stage))}</span></h1><div id="pk"></div>`;
-    const sqT = T.squad && T.squad.length ? Object.assign({}, meT, { players: meT.players.filter(p => T.squad.includes(p.id)) }) : meT;
+    const sqT = T.squad && T.squad.length ? Object.assign({}, meT, { players: withPool(meT, { S: true, A: true, U: true }).players.filter(p => T.squad.includes(p.id)) }) : meT;
     picker($('#pk'), { team: sqT, fmt: T.format, title: 'Your XI (from your tournament squad of ' + sqT.players.length + ')', onStart: (xi, cap, opening, death) => {
       const oxi = aiXI(opp, T.format);
       openMatch({ opening, death, format: T.format, women: !!meT.women, pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], teams: [meT, opp], xis: [xi, oxi], caps: [cap, defaultCaptain(opp, oxi, T.format)], tag: T.name + ' · ' + stageName(f.stage), tournament: T.id, back: '#tournaments/' + T.id,

@@ -163,8 +163,8 @@
         const { top, bd, D: SD } = batInfo, xa0 = bd.clone().cross(SD), xa = (xa0.lengthSq() < 0.02 ? V(1, 0, 0).cross(bd) : xa0).normalize(), za = xa.clone().cross(bd).normalize(), origin = hands.pR.clone().add(hands.pL).multiplyScalar(0.5);
         const hand0 = origin.clone().sub(bd.clone().multiplyScalar(0.1)), hEnd = hand0.clone().add(bd.clone().multiplyScalar(0.34)), bEnd = hEnd.clone().add(bd.clone().multiplyScalar(0.58));
         P.bat.visible = true; P.bat.matrix.identity(); P.bat.matrixAutoUpdate = false;
-        seg(P.handle, hand0, hEnd, 0.02); setBasis(P.blade, hEnd.clone().add(bd.clone().multiplyScalar(0.35)), xa.clone().multiplyScalar(0.105), bd.clone().multiplyScalar(0.58), za.clone().multiplyScalar(0.03));
-        setBasis(P.shoulder, hEnd.clone().add(bd.clone().multiplyScalar(0.04)), xa.clone().multiplyScalar(0.085), bd.clone().multiplyScalar(0.12), za.clone().multiplyScalar(0.024));
+        seg(P.handle, hand0, hEnd, 0.02); setBasis(P.blade, hEnd.clone().add(bd.clone().multiplyScalar(0.35)), xa.clone().multiplyScalar(0.14), bd.clone().multiplyScalar(0.58), za.clone().multiplyScalar(0.034));
+        setBasis(P.shoulder, hEnd.clone().add(bd.clone().multiplyScalar(0.04)), xa.clone().multiplyScalar(0.11), bd.clone().multiplyScalar(0.12), za.clone().multiplyScalar(0.028));
         U.batTip = bEnd;
       } else if (bat) P.bat.visible = false;
       /* ball in the bowler's hand until release */

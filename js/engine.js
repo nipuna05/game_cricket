@@ -408,7 +408,7 @@
       if (del === 'bouncer' && !f.test) { inn.bouncers = (inn.bouncers || 0) + 1; if (inn.bouncers > 2) forceNb = true; }   // max 2 short balls per over
       let pWide = (f.test ? 0.014 : 0.026) * (dl.wide || 1) * (tm.wide || 1), pNb = (bp.type === 'f' ? 0.009 : 0.004) * (dl.nb || 1) * (tm.nb || 1);
       if (this.fmt.club) { pWide *= 1.6; pNb *= 1.6; }
-      const roll = forceNb ? pWide + pNb / 2 : rr();
+      const roll = forceNb ? pWide + pNb / 2 : ctl && ctl.wideBall ? 0 : rr();   // wideBall: the user left a ball wide of reach
       let runs = 0, extraKind = null, legal = true, wicket = null, byeRuns = 0;
       const q = (this.batEff(inn, st) - this.bowlEff(inn, bp)) / 100;
       const intent = shot ? (f.test ? sh.t : sh.i) : this.intent(inn);

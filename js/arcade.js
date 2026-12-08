@@ -497,7 +497,7 @@
         return { bat: { th, psi: S.shot === 'defend' ? 0 : psi, hy: low ? 0.62 : undefined }, lean: 0.12 * Math.sin(s * Math.PI) + (low ? 0.2 : 0) };
       }
       if ((S.mode === 'bat' || S.mode === 'batwait' || S.rp) && S.ballInFlight) return { bat: { th: -1.5, psi: 0 }, lean: 0.03 };
-      return { bat: { th: -0.6 + 0.04 * Math.sin(t * 2.2), psi: 0, hy: 0.92, reach: 0 } };   // stance: bat held out behind the feet where the camera sees it
+      return { bat: { th: -0.6 + 0.04 * Math.sin(t * 2.2), psi: 0, hy: 0.92, reach: 0 }, lean: S.fw ? 0.1 * S.fw.z : 0 };   // stance: bat held out behind the feet where the camera sees it
     }
     function render3(t) {
       let acts = []; const bat = S.view === 'bat', RX = S.react, ru = RX ? t - RX.t0 : -1, appeal = !!(RX && RX.out && ru > 0.15), signalAt = RX && RX.signalAt != null ? RX.signalAt : RX && RX.lbw ? 1.0 : 0.3;
@@ -517,8 +517,8 @@
       if (S.blh) { const q = bps.aL; bps.aL = -bps.aR; bps.aR = -q; }
       acts.push({ key: 'bowler', role: 'bowler', x: S.blh ? -0.6 : 0.6, z: bz, yaw: Math.PI, pose: bps, col: S.bowler.color, trim: '#fff', num: 7, name: S.bowler.name, look: lookOf(S.bowler.name) });
       /* batter + non-striker */
-      const bx = S.lh ? 0.42 : -0.42;
-      acts.push({ key: 'batter', role: 'bat', x: bx, z: 1.0, yaw: S.lh ? Math.PI / 2 : -Math.PI / 2, headYaw: 0, pose: batPose3(t), col: S.batter.color, trim: '#fbbf24', num: S.batter.num != null ? S.batter.num : 18, name: S.batter.name, look: lookOf(S.batter.name) });
+      const fwp = S.view === 'bat' && S.fw ? fwPos(t) : { x: 0, z: 0 }, bx = (S.lh ? 0.42 : -0.42) + fwp.x * 0.45 * (S.lh ? -1 : 1);
+      acts.push({ key: 'batter', role: 'bat', x: bx, z: 1.0 + fwp.z * 0.55, yaw: S.lh ? Math.PI / 2 : -Math.PI / 2, headYaw: 0, pose: batPose3(t), col: S.batter.color, trim: '#fbbf24', num: S.batter.num != null ? S.batter.num : 18, name: S.batter.name, look: lookOf(S.batter.name) });
       acts.push({ key: 'ns', role: 'bat', x: 1.5, z: PL + 0.2, yaw: Math.PI, pose: { bat: { th: 0.3, psi: 0, hy: 0.85 } }, col: S.batter.color, trim: '#fbbf24', num: 7, name: '', look: lookOf('ns' + S.batter.name) });
       const b = S.d ? ballWorld(t) : null; let tr = [];
       if (b) { S.t3 = S.t3 || []; if (S.t3d !== S.d) { S.t3 = []; S.t3d = S.d; } if (!b.ended) { S.t3.unshift({ x: b.x, y: b.y, z: b.z }); if (S.t3.length > 8) S.t3.pop(); } tr = S.t3.slice(1); }
@@ -665,6 +665,7 @@
       if (S.mode === 'bat') {
         if (e.key === 'ArrowLeft') { S.dir = clamp(S.dir - 6, -80, 80); sync(); e.preventDefault(); }
         if (e.key === 'ArrowRight') { S.dir = clamp(S.dir + 6, -80, 80); sync(); e.preventDefault(); }
+        { const k = (e.key || '').toLowerCase(); if (k === 'l') { stepTo(1, 0); } else if (k === 'j') { stepTo(-1, 0); } else if (k === 'i') { stepTo(0, 1); } else if (k === 'k') { stepTo(0, -1); } else if (k === 'u') { stepTo(0, 0, true); } }
         if (e.key === '1') setShot('defend'); if (e.key === '2') setShot('rotate'); if (e.key === '3') setShot('attack'); if (e.key === '4') setShot('big');
         if (e.key === ' ') { e.preventDefault(); swing(); }
         const st = !e.ctrlKey && !e.metaKey && !e.altKey && STROKES.find(x => x[0] === (e.key || '').toLowerCase());
@@ -693,8 +694,10 @@
       ctl.innerHTML = `<div class="row" style="justify-content:center"><span class="mut small">Direction</span><span class="small">◀ leg</span><input id="adir" type="range" min="-80" max="80" value="${S.dir}" style="width:200px"><span class="small">off ▶</span></div>
         <div class="row" style="justify-content:center;margin-top:6px">${[['defend', 'Defend'], ['rotate', 'Push'], ['attack', 'Drive'], ['big', 'Loft']].map(([k, n]) => `<button data-shot="${k}" class="${k === S.shot ? 'pri' : ''}">${n}</button>`).join('')}<button class="pri" id="aswing" style="min-width:110px">SWING (space)</button></div>
         <div class="row" style="justify-content:center;margin-top:6px;gap:4px">${STROKES.map(x => `<button data-stroke="${x[0]}" style="padding:4px 8px;font-size:12px"><b>${x[0].toUpperCase()}</b> ${x[1]}</button>`).join('')}</div>
-        <div class="mut small" style="text-align:center;margin-top:4px">Press a stroke key (or button) just as the ring around the bat shrinks to green: it sets the direction and plays the shot at once. Or steer with the arrow keys, choose 1-4, then Space / tap to swing.</div>`;
+        <div class="row" style="justify-content:center;margin-top:6px;gap:4px"><span class="mut small">Footwork</span><button data-fw="f" style="padding:4px 8px;font-size:12px"><b>I</b> Forward</button><button data-fw="b" style="padding:4px 8px;font-size:12px"><b>K</b> Back</button><button data-fw="l" style="padding:4px 8px;font-size:12px"><b>J</b> To leg</button><button data-fw="o" style="padding:4px 8px;font-size:12px"><b>L</b> Across to off</button><button data-fw="c" style="padding:4px 8px;font-size:12px"><b>U</b> Reset</button></div>
+        <div class="mut small" style="text-align:center;margin-top:4px">Move your feet BEFORE you play: step forward to full balls, back to short balls, and go across to reach a wide delivery (a ball wide of reach is left as a wide). Press a stroke key (or button) just as the ring around the bat shrinks to green: it sets the direction and plays the shot at once. Or steer with the arrow keys, choose 1-4, then Space / tap to swing.</div>`;
       ctl.querySelectorAll('[data-stroke]').forEach(b => b.onclick = () => playStroke(STROKES.find(x => x[0] === b.dataset.stroke)));
+      ctl.querySelectorAll('[data-fw]').forEach(b => b.onclick = () => { const v = b.dataset.fw; if (v === 'o') stepTo(1, 0); else if (v === 'l') stepTo(-1, 0); else if (v === 'f') stepTo(0, 1); else if (v === 'b') stepTo(0, -1); else stepTo(0, 0, true); });
       ctl.querySelector('#adir').oninput = e => { S.dir = +e.target.value; };
       ctl.querySelectorAll('[data-shot]').forEach(b => b.onclick = () => setShot(b.dataset.shot));
       ctl.querySelector('#aswing').onclick = () => swing();
@@ -730,12 +733,20 @@
     function bat(need, hud) {
       return new Promise(res => {
         S.freeHit = !!need.freeHit; S.review = null; S.cam = null; S.react = null; S.stroke = null; S.view = 'bat'; S.mode = 'bat'; S.blh = !!hud.blh; S.batter = { name: need.batter.name, color: hud.batColor }; S.bowler = { name: need.bowler.name, color: hud.bowlColor, type: need.bowler.type }; S.lh = !!hud.lh; S.rp = null;
-        S.fieldColor = hud.bowlColor; S.field = hud.field; S.hud = hud.hud; S.post = null; S.swing = null; S.stumpHit = null; S.banner = null; S.ringOn = true; S.waitNote = '';
+        S.fieldColor = hud.bowlColor; S.field = hud.field; S.hud = hud.hud; S.post = null; S.swing = null; S.stumpHit = null; S.banner = null; S.ringOn = true; S.waitNote = ''; S.fw = { x: 0, z: 0, px: 0, pz: 0, t0: -9 };
         const r = Math.random(), len = need.bowlerType === 's' ? 4.5 + Math.random() * 2.5 : r < 0.08 ? 1.6 : r < 0.2 ? 9 : r < 0.35 ? 3.2 : 5.5 + Math.random() * 1.5;
         const delK = len < 2 ? 'yorker' : len > 8 ? 'bouncer' : 'good';
         const d = plan(need.bowlerType, delK, (Math.random() - 0.5) * 1.3, len, 0.3); S.d = d; S.bowlStart = now() + 0.5; d.tRel = S.bowlStart + d.runDur * 0.9 - 0 + 0; S.lastDel = delK;
+        /* about one ball in seven is wide outside off: the batter has to move across to reach it */
+        const offS = S.lh ? -1 : 1; let wideLine = false; if (Math.random() < 0.14 && delK === 'good') { wideLine = true; d.xHit = offS * (1.15 + Math.random() * 0.3); d.xB = d.xHit * 1.6; }
         let done = false; const hitT = () => hitWindow(d);
-        const finish = (swung, tq) => { if (done) return; done = true; S.mode = 'batwait'; ctl.innerHTML = ''; res({ swung, tq, dir: S.dir * Math.PI / 180, lift: S.shot === 'big', shot: swung ? S.shot : 'defend', delivery: delK, len, pressDt: swung ? S.swing.dt : 0 }); };
+        const finish = (swung, tq) => { if (done) return; done = true; S.mode = 'batwait'; ctl.innerHTML = '';
+          /* footwork: reaching the line and getting the right foot to the length decide how well the ball is met */
+          const fw = S.fw || { x: 0, z: 0 }, b = d.xHit * offS, reach = Math.abs(b - 0.45 * fw.x), cover = reach > 0.75 ? 0.35 : reach > 0.55 ? 0.8 : 1;
+          const lenK = len < 3.6 ? 'full' : len > 7.2 ? 'short' : 'good', dep = lenK === 'good' ? (fw.z === 0 ? 1 : 0.95) : lenK === 'full' ? (fw.z > 0 ? 1.05 : fw.z < 0 ? 0.6 : 0.85) : (fw.z < 0 ? 1.05 : fw.z > 0 ? 0.6 : 0.85);
+          if (swung) { tq = clamp(tq * cover * dep, 0.05, 1); if (S.swing && cover < 1 && tq < 0.3) S.swing.miss = true; }
+          const wideBall = wideLine && !(swung && tq >= 0.3);
+          res({ wideBall, swung, tq, dir: S.dir * Math.PI / 180, lift: S.shot === 'big', shot: swung ? S.shot : 'defend', delivery: delK, len, pressDt: swung ? S.swing.dt : 0 }); };
         S.swingFn = () => {
           const t = now(); if (done || t < S.bowlStart + 0.2) return;
           const dt = t - hitT(), a = Math.abs(dt), tq = a < 0.07 ? 1 : a < 0.14 ? 0.8 : a < 0.22 ? 0.55 : a < 0.32 ? 0.3 : 0.1;
@@ -746,6 +757,13 @@
         batControls();
       });
     }
+    /* footwork: the batter shifts across (x: +1 towards off, -1 towards leg) or forward / back (z); not allowed once the shot is played */
+    function stepTo(dx, dz, reset) {
+      if (S.mode !== 'bat' || !S.fw) return; const t = now(), f = S.fw, cur = fwPos(t); f.px = cur.x; f.pz = cur.z;
+      if (reset) { f.x = 0; f.z = 0; } else { if (dx) f.x = clamp(dx === f.x ? 0 : dx, -1, 1); if (dz) f.z = clamp(dz === f.z ? 0 : dz, -1, 1); }
+      f.t0 = t; if (root.CricketSound) root.CricketSound.run();
+    }
+    function fwPos(t) { const f = S.fw; if (!f) return { x: 0, z: 0 }; const u = clamp((t - f.t0) / 0.3, 0, 1), e = u * u * (3 - 2 * u); return { x: lerp(f.px, f.x, e), z: lerp(f.pz, f.z, e) }; }
     function swing() { if (S.mode === 'bat' && S.swingFn) S.swingFn(); }
 
     /* ---------- bowling: user aims + releases, AI batter reacts ---------- */

@@ -221,7 +221,7 @@
         const hudO = snap(need); let ev;
         if (need.type === 'bat') {
           const inp = await A.bat(need, hudO); if (stopped || m.finished || !$('#ar')) return;
-          A.setTq(inp.tq); ev = m.step({ shot: inp.shot, tq: inp.tq }); ev.dir = inp.dir;
+          A.setTq(inp.tq); ev = m.step({ shot: inp.shot, tq: inp.tq, wideBall: !!inp.wideBall }); ev.dir = inp.dir;
           comm.push({ t: inp.swung ? CricketArcade.timingName(inp.tq) + ' · ' + CricketArcade.region(inp.dir) : 'Left the ball', c: 'o' });
         } else {
           const inp = await A.bowl(need, hudO); if (stopped || m.finished || !$('#ar')) return;

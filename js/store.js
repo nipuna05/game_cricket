@@ -2,11 +2,24 @@
    Root container = main career records (friendly matches). Every tournament owns its own container {players, teams, matches}
    saved in its own localStorage entry, so competition records are kept separately from the career records. */
 (function (root) {
-  const KEY = 'cricket_game_v1';
-  let S = null;
+  /* profiles: each user has their own saved data in this browser; a guest keeps nothing (memory only) */
+  const PK = 'cricket_profiles', AK = 'cricket_active', LEGACY = 'cricket_game_v1';
+  let KEY = LEGACY, TK = LEGACY + '_t_', guest = false, firstRun = false, S = null, profId = 'main';
+  const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const profiles = () => { try { return JSON.parse(lsGet(PK)) || []; } catch (e) { return []; } };
+  const saveProfiles = l => { try { localStorage.setItem(PK, JSON.stringify(l)); } catch (e) { } };
+  function useProfile(id) { guest = id === 'guest'; profId = id; if (guest) { KEY = 'cricket_guest_tmp'; } else { KEY = id === 'main' ? LEGACY : 'cricket_u_' + id; } TK = KEY + '_t_'; S = null; }
+  function initProfile() {
+    let list = profiles(), act = lsGet(AK), sg = null; try { sg = sessionStorage.getItem('cricket_guest'); } catch (e) { }
+    if (sg) return useProfile('guest');
+    if (!list.length && lsGet(LEGACY)) { list = [{ id: 'main', name: 'Me' }]; saveProfiles(list); act = 'main'; }   // data saved before profiles existed becomes the first user
+    if (act && list.some(p => p.id === act)) return useProfile(act);
+    if (list.length) return useProfile(list[0].id);
+    firstRun = true; useProfile('guest');
+  }
+  initProfile();
   const cont = () => ({ players: {}, teams: {}, matches: [] });
   const blank = () => Object.assign(cont(), { xi: {}, custom: { nations: {}, players: [] }, tournaments: [] });
-  const TK = 'cricket_game_v1_t_';
   function load() {
     try { S = JSON.parse(localStorage.getItem(KEY)) || blank(); } catch (e) { S = blank(); }
     S = Object.assign(blank(), S); delete S.league;
@@ -15,14 +28,27 @@
     return S;
   }
   function save() {
+    if (guest) return true;   // a guest's data lives in memory only
     try {
       const ts = S.tournaments, main = Object.assign({}, S, { tournaments: undefined, tIndex: ts.map(t => t.id) });
       ts.forEach(t => localStorage.setItem(TK + t.id, JSON.stringify(t)));
       for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.indexOf(TK) === 0 && !ts.some(t => TK + t.id === k)) localStorage.removeItem(k); }
       localStorage.setItem(KEY, JSON.stringify(main));
-    } catch (e) { console.warn('save failed', e); }
+      localStorage.setItem(KEY + '_saved', String(Date.now())); api.saveError = null; return true;
+    } catch (e) { console.warn('save failed', e); api.saveError = e; if (api.onSaveError) try { api.onSaveError(e); } catch (x) { } return false; }
   }
+  /* roughly how much of the browser's storage the game uses (characters x 2 bytes) */
+  function storageInfo() { let n = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf(KEY) === 0) n += (k.length + (localStorage.getItem(k) || '').length) * 2; } } catch (e) { } return { bytes: n, saved: +(localStorage.getItem(KEY + '_saved') || 0), backup: +(localStorage.getItem(KEY + '_backup') || 0) }; }
+  function markBackup() { try { localStorage.setItem(KEY + '_backup', String(Date.now())); } catch (e) { } }
   const get = () => S || load();
+  const profileInfo = () => ({ list: profiles(), active: profId, guest, firstRun, name: guest ? 'Guest' : (profiles().find(p => p.id === profId) || { name: 'Me' }).name });
+  function switchTo(id) { if (id === 'guest') { try { sessionStorage.setItem('cricket_guest', '1'); } catch (e) { } } else { try { sessionStorage.removeItem('cricket_guest'); localStorage.setItem(AK, id); } catch (e) { } } }
+  function createUser(name) { const list = profiles(), id = 'u' + Date.now().toString(36); list.push({ id, name: String(name || 'Player').trim().slice(0, 24) || 'Player' }); saveProfiles(list); switchTo(id); return id; }
+  function deleteUser(id) {
+    const list = profiles().filter(p => p.id !== id); saveProfiles(list); const k = id === 'main' ? LEGACY : 'cricket_u_' + id, t = k + '_t_';
+    try { for (let i = localStorage.length - 1; i >= 0; i--) { const x = localStorage.key(i); if (x && (x === k || x.indexOf(k + '_') === 0)) localStorage.removeItem(x); } } catch (e) { }
+    try { if (lsGet(AK) === id) localStorage.removeItem(AK); } catch (e) { }
+  }
   function reset() { (S || load()).tournaments = []; S = blank(); save(); }
   function exportJSON() { return JSON.stringify(get()); }
   function importJSON(t) { const d = JSON.parse(t); S = Object.assign(blank(), d); S.tournaments = d.tournaments || []; save(); }
@@ -209,6 +235,6 @@
     get().tournaments.forEach(t => add(t.name, t, t.id));
     return out;
   }
-  const api = { AWARDS, matchAwards, grantSeries, awardsFor, load, save, get, reset, recordMatch, aggregate, statsFor, categories, cardOf, exportJSON, importJSON, tournament, containerOf, cont };
+  const api = { AWARDS, matchAwards, grantSeries, awardsFor, load, save, get, reset, recordMatch, aggregate, statsFor, categories, cardOf, exportJSON, importJSON, profileInfo, switchTo, createUser, deleteUser, storageInfo, markBackup, tournament, containerOf, cont };
   root.CricketStore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

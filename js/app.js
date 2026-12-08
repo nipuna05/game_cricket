@@ -1156,5 +1156,51 @@
     $('#rs').onclick = () => { if (confirm('Delete all stats, matches, leagues and custom teams?')) { S.reset(); manage(); } };
   }
 
+  /* ---------- saving: automatic in this browser + a backup file you can download and load again ---------- */
+  function backupUI() {
+    const top = document.querySelector('.top'); if (!top || $('#bk')) return;
+    const box = document.createElement('div'); box.id = 'bk'; box.style.cssText = 'margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap';
+    box.innerHTML = '<button class="sm" id="bkp" title="Switch user or play as a guest"></button><span id="bks" class="small mut"></span><button class="sm" id="bkd" title="Download all your data as one file">💾 Save backup</button><button class="sm" id="bkl" title="Load a backup file (replaces the current data)">📂 Load backup</button><input type="file" id="bkf" accept=".json,application/json" hidden>';
+    top.appendChild(box);
+    const warn = document.createElement('div'); warn.id = 'bkw'; warn.style.cssText = 'display:none;background:#7f1d1d;color:#fff;padding:8px 14px;text-align:center;font-size:13px'; warn.innerHTML = '⚠ The browser could not save your data (storage full or blocked). <button class="sm" id="bkw2">Download a backup now</button>'; top.after(warn);
+    const ago = t => { if (!t) return null; const d = Date.now() - t, m = Math.round(d / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
+    const pi = S.profileInfo(); $('#bkp').innerHTML = (pi.guest ? '👤 Guest' : '👤 ' + esc(pi.name)) + ' ▾';
+    const status = () => { const i = S.storageInfo(), pi = S.profileInfo(), has = (S.get().matches || []).length || S.get().tournaments.length, el = $('#bks'); if (!el) return; el.innerHTML = pi.guest ? '<span style="color:#facc15">Guest: nothing is saved. Use Save backup to keep it.</span>' : 'Auto-saved in this browser · ' + (i.bytes / 1048576).toFixed(1) + ' MB · backup file: ' + (i.backup ? '<span class="ok">' + ago(i.backup) + '</span>' : has ? '<span style="color:#facc15">none yet</span>' : 'none'); };
+    const download = () => {
+      const blob = new Blob([S.exportJSON()], { type: 'application/json' }), a = document.createElement('a'), d = new Date(), p = n => String(n).padStart(2, '0');
+      a.href = URL.createObjectURL(blob); a.download = 'cricket-manager-save-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '.json'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+      S.markBackup(); status();
+    };
+    $('#bkd').onclick = download; $('#bkw2').onclick = download;
+    $('#bkl').onclick = () => $('#bkf').click();
+    $('#bkf').onchange = e => {
+      const f = e.target.files[0]; if (!f) return; const rd = new FileReader();
+      rd.onload = () => { try { const d = JSON.parse(rd.result); if (!d || typeof d !== 'object' || !d.players) throw 0; if (!confirm('Load "' + f.name + '"? This replaces everything currently saved in this browser (records, tournaments, custom teams).')) return; S.importJSON(rd.result); S.markBackup(); alert('Backup loaded.'); location.reload(); } catch (x) { alert('That file is not a Cricket Manager backup.'); } };
+      rd.readAsText(f); e.target.value = '';
+    };
+    S.onSaveError = () => { warn.style.display = 'block'; };
+    if (S.saveError) warn.style.display = 'block';
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (x) { }   // ask the browser not to clear the data
+    status(); setInterval(status, 30000);
+    /* users: each has their own saved data in this browser; a guest keeps nothing */
+    function profileModal(force) {
+      const info = S.profileInfo(), wrap = document.createElement('div'); wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:80;display:flex;align-items:center;justify-content:center;padding:12px';
+      wrap.innerHTML = `<div class="card" style="max-width:480px;width:100%;max-height:90vh;overflow:auto"><h2>${force ? 'Welcome to Cricket Manager' : 'Switch user'}</h2>
+        <div class="small mut" style="margin-bottom:8px">Play as a <b>user</b> and your records, tournaments and teams are saved under that name in this browser. Play as a <b>guest</b> and nothing is saved when you close or refresh the page (you can still download a backup file).</div>
+        ${info.list.map(p => `<div class="prow"><span class="nm"><b>${esc(p.name)}</b>${!info.guest && p.id === info.active ? ' <span class="ok small">(current)</span>' : ''}</span><button class="sm pri" data-u="${p.id}">${!info.guest && p.id === info.active ? 'Continue' : 'Play as ' + esc(p.name)}</button><button class="sm dng" data-del="${p.id}">Delete</button></div>`).join('') || '<div class="mut small">No users yet.</div>'}
+        <div class="row" style="margin-top:10px"><input id="pnew" placeholder="New user name" maxlength="24" style="flex:1"><button class="pri" id="pmk">Create user</button></div>
+        <div class="row" style="margin-top:8px"><button id="pgu">Play as guest (nothing saved)</button>${force ? '' : '<button id="pcl">Close</button>'}</div></div>`;
+      document.body.appendChild(wrap);
+      const go = () => location.reload();
+      wrap.querySelectorAll('[data-u]').forEach(b => b.onclick = () => { S.switchTo(b.dataset.u); go(); });
+      wrap.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const p = info.list.find(x => x.id === b.dataset.del); if (confirm('Delete user "' + p.name + '" and ALL their saved data in this browser? (Download a backup first if unsure.)')) { S.deleteUser(p.id); wrap.remove(); if (p.id === info.active && !info.guest) { S.switchTo('guest'); go(); } else profileModal(force); } });
+      wrap.querySelector('#pmk').onclick = () => { const n = wrap.querySelector('#pnew').value.trim(); if (!n) return wrap.querySelector('#pnew').focus(); S.createUser(n); go(); };
+      wrap.querySelector('#pgu').onclick = () => { S.switchTo('guest'); go(); };
+      const cl = wrap.querySelector('#pcl'); if (cl) cl.onclick = () => wrap.remove();
+    }
+    $('#bkp').onclick = () => profileModal(false);
+    if (pi.firstRun) profileModal(true);
+  }
+  backupUI();
   route();
 })();

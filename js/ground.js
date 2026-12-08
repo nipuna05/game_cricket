@@ -37,6 +37,35 @@
     mixleg: [[0.14, 0.22], [0.24, 0.2], [0.34, 0.14], [0.12, 0.06], [-0.85, -0.45], [-0.9, 0.15], [-0.45, -0.85], [0.2, -0.4], [0.4, -0.2]],
     tdef: [[0.14, 0.22], [0.5, 0.02], [0.4, -0.22], [0.2, -0.4], [0.85, -0.3], [0.45, -0.85], [-0.45, -0.85], [-0.85, -0.45], [-0.9, 0.15]]
   };
+  /* cricket names for the fielding positions of a plan (right-hand batter: off side is to the right), worked out from where each fielder stands */
+  function posNames(key) {
+    const pos = FIELDS[key] || FIELDS.balanced;
+    const info = pos.map(p => { const l = p[0], f = 0.16 - p[1]; return { l, f, r: Math.hypot(l, f), a: Math.atan2(l, f) * 180 / Math.PI }; });   // f > 0 = towards the bowler, a: +90 = square on the off side
+    const names = info.map(x => {
+      const A = Math.abs(x.a), off = x.l >= 0, l = Math.abs(x.l), f = x.f;
+      if (off && x.r <= 0.55 && f < -0.02 && l <= 0.3) return 'slip';                      // behind the keeper's gloves on the off side
+      if (off && x.r <= 0.55 && f < 0.04 && l > 0.28) return 'gully';
+      if (!off && x.r <= 0.4 && f < -0.02) return l < 0.2 ? 'leg slip' : 'fine leg';
+      if (x.r <= 0.2) {                                        // close in
+        if (off) return f < -0.02 ? (l <= 0.27 ? 'slip' : 'gully') : f < 0.1 ? (l < 0.2 ? 'silly point' : 'point') : (l < 0.22 ? 'silly mid-off' : 'short cover');
+        return f < -0.02 ? 'leg slip' : f < 0.1 ? (l < 0.08 ? 'bat-pad' : 'short leg') : (l < 0.2 ? 'silly mid-on' : 'short midwicket');
+      }
+      if (x.r > 0.5) {                                         // deep
+        if (A > 105) return off ? 'third man' : (A > 150 ? 'fine leg' : 'deep backward square');
+        if (A > 70) return off ? 'deep point' : 'deep square leg';
+        if (A > 38) return off ? 'deep cover' : 'deep midwicket';
+        return off ? 'long-off' : 'long-on';
+      }
+      if (A > 135) return off ? 'gully' : 'fine leg';           // mid distance
+      if (A > 100) return off ? 'gully' : 'backward square leg';
+      if (A > 70) return off ? 'point' : 'square leg';
+      if (A > 38) return off ? 'cover' : 'midwicket';
+      return off ? 'mid-off' : 'mid-on';
+    });
+    const sl = info.map((x, i) => ({ i, x })).filter(o => names[o.i] === 'slip').sort((a, b) => a.x.l - b.x.l);
+    sl.forEach((o, k) => { names[o.i] = (['1st', '2nd', '3rd', '4th'][k] || '') + ' slip'; });
+    return names.map(n => n.trim());
+  }
   const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 100000) / 100000; }; };
 
   function create(box) {
@@ -56,7 +85,8 @@
       const rest = fx.filter(p => p !== keeper && (!bwP || p.id !== bwP.id));
       st.field = inn.field || 'balanced'; st.keeper = keeper; st.bowler = bwP;
       const pos = FIELDS[st.field] || FIELDS.balanced;
-      st.fielders = rest.slice(0, 9).map((p, i) => ({ p, x: pos[i % pos.length][0], y: pos[i % pos.length][1], hx: pos[i % pos.length][0], hy: pos[i % pos.length][1] }));
+      const pnames = posNames(st.field);
+      st.fielders = rest.slice(0, 9).map((p, i) => ({ pn: pnames[i % pos.length], p, x: pos[i % pos.length][0], y: pos[i % pos.length][1], hx: pos[i % pos.length][0], hy: pos[i % pos.length][1] }));
       st.striker = inn.bat[inn.striker] && inn.bat[inn.striker].p; st.non = inn.bat[inn.non] && inn.bat[inn.non].p;
       st.bColor = m.teams[inn.bi].color || '#38bdf8'; st.fColor = m.teams[1 - inn.bi].color || '#f59e0b';
       st.over = 'Field: ' + (st.field[0].toUpperCase() + st.field.slice(1));
@@ -89,7 +119,7 @@
     function draw(extra) {
       drawGround();
       const keeperPos = S(0, 0.34);
-      st.fielders.forEach(f => { const [x, y] = f.cx != null ? [f.cx, f.cy] : S(f.x, f.y); person(x, y, st.fColor, surname(f.p.name)); });
+      st.fielders.forEach(f => { const [x, y] = f.cx != null ? [f.cx, f.cy] : S(f.x, f.y); person(x, y, st.fColor, surname(f.p.name)); if (f.pn) { ctx.font = '8.5px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fcd34d'; ctx.fillText(f.pn, x, y + 29); } });
       if (st.keeper) person(keeperPos[0], keeperPos[1], st.fColor, surname(st.keeper.name) + ' (wk)', { r: 7 });
       const a = st.anim, bw = bowlEnd(), bt = batEnd();
       // bowler
@@ -181,5 +211,5 @@
     function skip() { cancelAnimationFrame(raf); st.anim = null; st.fielders.forEach(f => { delete f.cx; delete f.cy; }); st.flash = null; draw(); if (onDone) { const d = onDone; onDone = null; d(); } }
     return { setState, play, skip, setSpeed: v => { st.speed = v; }, draw };
   }
-  root.CricketGround = { create, FIELDS };
+  root.CricketGround = { create, FIELDS, posNames };
 })(typeof window !== 'undefined' ? window : globalThis);

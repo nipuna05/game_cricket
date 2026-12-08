@@ -159,13 +159,13 @@
     return out.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   }
   function cardOf(m) {
-    return m.innings.map(inn => ({
+    return m.innings.map(inn => { const cb = m.captain && m.captain[inn.bi], cf = m.captain && m.captain[1 - inn.bi], nm = (p, c) => p.name + (p.role === 'WK' ? ' †' : '') + (c && c.id === p.id ? ' (c)' : ''); return ({
       team: m.teams[inn.bi].name, runs: inn.runs, wkts: inn.wkts, balls: inn.balls, extras: inn.extras, declared: inn.declared, so: inn.superOver, label: inn.label,
-      bat: inn.order.map(p => inn.bat[p.id]).filter(b => b.state !== 'dnb').map(b => ({ n: b.p.name, r: b.runs, b: b.balls, f: b.f4, s: b.s6, o: b.out || 'not out' })),
-      dnb: inn.order.map(p => inn.bat[p.id]).filter(b => b.state === 'dnb').map(b => b.p.name),
-      bowl: Object.values(inn.bowl).map(b => ({ n: b.p.name, b: b.balls, m: b.maidens, r: b.runs, w: b.wkts })),
+      bat: inn.order.map(p => inn.bat[p.id]).filter(b => b.state !== 'dnb').map(b => ({ n: nm(b.p, cb), r: b.runs, b: b.balls, f: b.f4, s: b.s6, o: b.out || 'not out' })),
+      dnb: inn.order.map(p => inn.bat[p.id]).filter(b => b.state === 'dnb').map(b => nm(b.p, cb)),
+      bowl: Object.values(inn.bowl).map(b => ({ n: nm(b.p, cf), b: b.balls, m: b.maidens, r: b.runs, w: b.wkts })),
       fow: inn.fow
-    }));
+    }); });
   }
 
   const avg = (r, o) => o > 0 ? (r / o) : null;

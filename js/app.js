@@ -159,6 +159,7 @@
     function draw() {
       const sel = xi(), errs = E.validateXI(sel, o.fmt);
       if (!st.cap || !st.ids.includes(st.cap)) { const dc = defaultCaptain(o.team, sel, o.fmt); st.cap = dc ? dc.id : st.ids[0] || null; }
+      const dcap = defaultCaptain(o.team, o.team.players, o.fmt);
       const pool = o.team.players.filter(p => (st.role === 'ALL' || p.role === st.role) && p.name.toLowerCase().includes(st.q.toLowerCase()))
         .sort((a, b) => rating(b) - rating(a));
       el.innerHTML = `<div class="grid g2">
@@ -166,7 +167,7 @@
           <div class="row"><input id="pq" placeholder="Search" value="${esc(st.q)}">
             <select id="pr">${['ALL', 'BAT', 'WK', 'AR', 'BWL'].map(r => `<option ${r === st.role ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
           <div class="list" style="margin-top:8px">${pool.map(p => `<div class="prow ${st.ids.includes(p.id) ? 'sel' : ''}" data-add="${p.id}" style="cursor:pointer">
-            <span class="nm">${esc(p.name)}${o.team.id === 'DREAM' ? ' <span class="mut small">' + esc(p.nation) + '</span>' : ''}</span><span class="tag ${p.role}">${p.role}</span>
+            <span class="nm">${esc(p.name)}${dcap && dcap.id === p.id ? ' <b class="ok" title="Default captain">(C)</b>' : ''}${o.team.id === 'DREAM' ? ' <span class="mut small">' + esc(p.nation) + '</span>' : ''}</span><span class="tag ${p.role}">${p.role}</span>
             <span class="rt">Bat ${p.bat} · Bowl ${p.bowl}${p.type ? ' ' + typeName[p.type] : ''}</span></div>`).join('')}</div></div>
         <div class="card"><h2>${esc(o.title)} <span class="mut small">${sel.length}/${XN(o.fmt)}</span></h2>
           <div class="list">${sel.map((p, i) => `<div class="prow"><span style="width:64px" class="mut small">${i + 1} ${E.posName(i)}</span>
@@ -461,7 +462,7 @@
         ${f.pp && Math.floor(inn.balls / 6) < f.pp && !inn.superOver ? '<div class="ok small">Powerplay</div>' : ''}</div></div>
         <div class="chips" style="margin-top:8px">${inn.overBalls.map(b => `<span class="chip ${b === 'W' ? 'W' : b === '4' ? 'c4' : b === '6' ? 'c6' : /w|N|b/i.test(b) ? 'x' : ''}">${esc(b)}</span>`).join('')}</div>`;
       $('#bt').innerHTML = `<table><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th><th class="l">${esc(catName)} · ${m.format} record</th></tr>
-        ${[st, ns].map((b, i) => `<tr><td>${esc(b.p.name)}${i === 0 ? ' *' : ''}</td><td>${b.runs}</td><td>${b.balls}</td><td>${b.f4}</td><td>${b.s6}</td><td>${b.balls ? f1(b.runs / b.balls * 100, 0) : '-'}</td><td class="l mut small">${careerOf(b.p)}</td></tr>`).join('')}</table>
+        ${[st, ns].map((b, i) => `<tr><td>${esc(b.p.name)}${m.captain && m.captain.some(c => c && c.id === b.p.id) ? ' (c)' : ''}${i === 0 ? ' *' : ''}</td><td>${b.runs}</td><td>${b.balls}</td><td>${b.f4}</td><td>${b.s6}</td><td>${b.balls ? f1(b.runs / b.balls * 100, 0) : '-'}</td><td class="l mut small">${careerOf(b.p)}</td></tr>`).join('')}</table>
         ${bw ? `<div class="sub" style="margin-top:8px">Bowler: <b>${esc(bw.p.name)}</b> ${E.overStr(bw.balls)}-${bw.maidens}-${bw.runs}-${bw.wkts} <span class="small">(${esc(catName)} ${m.format}: ${careerOf(bw.p)})</span></div>` : ''}
         <div class="sub small" style="margin-top:6px">Next in: ${inn.order.slice(inn.next, inn.next + 3).map(p => esc(p.name)).join(', ') || '-'}</div>`;
       $('#cm').innerHTML = comm.slice(-60).reverse().map(c => `<div class="${c.c}">${esc(c.t)}</div>`).join('');

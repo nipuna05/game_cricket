@@ -350,7 +350,7 @@
       const partTimer = p => p.role !== 'BWL' && p.bowl < 75;
       // part-timers only fill the overs the main bowlers' quotas cannot cover (e.g. 4 mains x 4 = 16 -> 4 part-time overs), and bowl them in the middle overs
       const mains = inn.fielders.filter(p => isBowler(p) && !partTimer(p)).length;
-      const ptAllowed = f.test ? 99 : Math.max(0, f.overs - mains * f.maxBowler);
+      const ptAllowed = f.test ? 99 : Math.max(f.overs >= 40 && !inn.superOver ? 6 : 0, f.overs - mains * f.maxBowler);   // ODI: a few part-time overs are fine, they let the main bowlers be kept for the end
       let ptUsed = 0; Object.values(inn.bowl).forEach(b => { if (partTimer(b.p)) ptUsed += b.balls / 6; });
       const dscore = q => q.bowl + (q.death ? 20 : 0) + (q.type === 'f' ? 12 : q.type === 's' ? -8 : 0);   // who is kept for the last overs: pace / yorker bowlers first
       const frontline3 = inn.fielders.filter(isBowler).sort((a, b) => dscore(b) - dscore(a)).slice(0, 3).map(p => p.id);
@@ -367,6 +367,19 @@
           const pts = cand.filter(p => partTimer(p) && p.bowl >= 30 && ptOv(p) < 2 && ptUsed < 5).sort((a, b) => b.bowl - a.bowl);
           if (pts.length) { inn._rbAt = over; inn._rbOver = over; const pk = pts[Math.floor(this.r() * Math.min(2, pts.length))]; inn._rbBowler = pk.id; return pk; }
         }
+      }
+      /* ODI bowling plan inputs */
+      const odiPlan = !f.test && !inn.superOver && f.overs >= 40 && over >= f.pp;
+      let holdUntil = 40, breakMode = false, mains4 = [], pace2 = [];
+      if (odiPlan) {
+        const bl = inn.maxBalls - inn.balls, need = inn.target ? inn.target - inn.runs : 0, rrr = inn.target ? need / Math.max(1, bl) * 6 : 0;
+        const tight = inn.target && need > 0 && Math.abs(rrr - f.par) <= 1.3 && inn.wkts <= 7;
+        holdUntil = tight ? f.overs - 5 : f.overs - 10;
+        const lastF = inn.fow.length ? inn.fow[inn.fow.length - 1].runs : 0, stand = inn.runs - lastF, sinceW = inn._wkBalls && inn._wkBalls.length ? inn.balls - inn._wkBalls[inn._wkBalls.length - 1] : inn.balls;
+        breakMode = inn.wkts >= 7 || stand >= 100 || (sinceW >= 108 && stand >= 60);
+        const mm = inn.fielders.filter(q => isBowler(q) && !partTimer(q)).sort((a, b) => dscore(b) - dscore(a));
+        mains4 = mm.slice(0, 4).map(q => q.id);
+        pace2 = mm.filter(q => q.type === 'f').slice(0, 2).map(q => q.id);
       }
       let best = null, bs = -1e9;
       cand.forEach(p => {
@@ -401,6 +414,13 @@
         }
         // save the best bowlers' last overs for the finish: part-timers and the 4th/5th bowlers fill the middle
         if (!f.test && !crit) { const q2 = f.maxBowler - bb / 6, lf = f.overs - over; if (altMain && lf > (f.overs >= 40 ? 8 : 4) && frontline3.includes(p.id) && q2 <= (f.overs >= 40 ? 2 : 1)) s -= 30; }
+        /* ODI plan: the lead main bowler gets 7 overs before the death, the other three main bowlers are kept (about 5 each) for after over 40 -- or until the last 5 overs when the game is tight.
+           When the batting side is collapsing or a partnership will not break, the two main pace bowlers carry on up to 9 overs each. */
+        if (odiPlan && !crit && !partTimer(p)) {
+          const od = bb / 6, isPace2 = pace2.includes(p.id);
+          if (breakMode && isPace2) { s += od < 9 ? 22 : -40; }
+          else if (over < holdUntil) { const cap = p.id === mains4[0] ? 7 : mains4.includes(p.id) ? 6 : 99; if (od >= cap) s -= 80; }
+        }
         if (crit) s = this.bowlEff(inn, p) + (this.r() - 0.5) * 3 + clamp((p.bowl - 60) * 0.6, -12, 14) - (partTimer(p) ? 30 : 0) + (p.death ? 8 : 0) + (left <= 3 ? (p.type === 'f' ? 5 : p.type === 's' ? -9 : 0) : 0);   // last 3 overs: pace and yorkers, not spin
         if (s > bs) { bs = s; best = p; }
       });

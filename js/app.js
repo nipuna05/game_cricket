@@ -592,9 +592,18 @@
         ${Array.from({ length: N }, (_, i) => i).map(i => `<div class="row" style="margin-top:4px"><span style="width:70px"><b>Over ${first + i}</b></span>${sel(i)}</div>`).join('')}
         <div class="row" style="margin-top:10px"><button class="pri" id="dpgo">Confirm</button><button id="dpauto">All auto</button><span id="dperr" class="err"></span></div></div>`;
       document.body.appendChild(wrap);
+      /* a bowler can only be picked for as many of these overs as they have left; once used up (or next to the same bowler) they cannot be picked for another slot */
+      const sels = [...wrap.querySelectorAll('[data-dp]')], leftOv = p => Math.floor(f.maxBowler - used(p) / 6 + 1e-9);
+      const refresh = () => sels.forEach((sl, i) => [...sl.options].forEach(op => {
+        if (!op.value) return; const p = opts.find(q => q.id === op.value); if (!p) return;
+        const others = sels.filter((x, j) => j !== i && x.value === op.value).length, adj = [sels[i - 1], sels[i + 1]].some(x => x && x.value === op.value);
+        op.disabled = sl.value !== op.value && (leftOv(p) - others < 1 || adj);
+        op.textContent = op.textContent.replace(/ · \d+ left$/, '') + ' · ' + Math.max(0, leftOv(p) - others - (sl.value === op.value ? 1 : 0)) + ' left';
+      }));
+      sels.forEach(sl => sl.onchange = refresh); refresh();
       const done = v => { m.death = m.death || [null, null]; m.death[0] = v && v.some(Boolean) ? v : null; wrap.remove(); res(true); };
       wrap.querySelector('#dpauto').onclick = () => done(null);
-      wrap.querySelector('#dpgo').onclick = () => { const v = [...wrap.querySelectorAll('[data-dp]')].map(x => x.value || null); for (let i = 0; i < N - 1; i++) if (v[i] && v[i] === v[i + 1]) return wrap.querySelector('#dperr').textContent = 'A bowler cannot bowl two overs in a row.'; done(v); };
+      wrap.querySelector('#dpgo').onclick = () => { const v = [...wrap.querySelectorAll('[data-dp]')].map(x => x.value || null); for (let i = 0; i < N - 1; i++) if (v[i] && v[i] === v[i + 1]) return wrap.querySelector('#dperr').textContent = 'A bowler cannot bowl two overs in a row.'; const over = opts.find(p => v.filter(x => x === p.id).length > leftOv(p)); if (over) return wrap.querySelector('#dperr').textContent = over.name + ' does not have that many overs left.'; done(v); };
     });
   }
   const nextBatOn = () => ctlPrefs().nextBat !== false;

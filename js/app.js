@@ -39,9 +39,10 @@
   function withPool(team, pool) {
     if (!team || team.gen || !hasDepth(team)) return team;
     const pl = (pool.S === false ? [] : team.players).concat(pool.A ? depthPlayers(team, 'A') : [], pool.U ? depthPlayers(team, 'U19') : []);
-    return Object.assign({}, team, { players: pl });
+    const seenP = new Set();   // a real A-team player can also be a senior player: list each person once
+    return Object.assign({}, team, { players: pl.filter(p => !seenP.has(p.id) && seenP.add(p.id)) });
   }
-  const poolBoxes = (pool, team) => !hasDepth(team) ? '' : `<div class="row small" style="margin-top:6px"><b>Player pool for ${esc(team.name)}:</b> ${Object.entries(POOLS).map(([k, v]) => `<label style="color:var(--txt)"><input type="checkbox" class="pbx" data-pk="${k}" ${pool[k] !== false && (k === 'S' || pool[k]) ? 'checked' : ''}> ${v}</label>`).join(' ')}<span class="mut">A team and Under-19 players are generated (made-up names, no real data).</span></div>`;
+  const poolBoxes = (pool, team) => !hasDepth(team) ? '' : `<div class="row small" style="margin-top:6px"><b>Player pool for ${esc(team.name)}:</b> ${Object.entries(POOLS).map(([k, v]) => `<label style="color:var(--txt)"><input type="checkbox" class="pbx" data-pk="${k}" ${pool[k] !== false && (k === 'S' || pool[k]) ? 'checked' : ''}> ${v}</label>`).join(' ')}<span class="mut">Most A team and Under-19 players are generated (made-up names); teams listed as \"real squad\" use Cricinfo squads.</span></div>`;
   const poolRead = pool => { document.querySelectorAll('.pbx').forEach(b => { pool[b.dataset.pk] = b.checked; }); return pool; };
   const teamLite = t => ({ id: t.id, name: t.name, color: t.color, volatile: !!t.volatile });
   const ctlPrefs = () => { const st = S.get(); st.prefs = st.prefs || {}; st.prefs.control = Object.assign({ bat: false, bowl: false, field: false }, st.prefs.control); return st.prefs.control; };

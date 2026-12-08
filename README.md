@@ -30,7 +30,7 @@ Open `index.html` in a browser. There is no build step and no server. It works o
 - **Part-timers**: in limited-overs matches the auto captain brings on a part-timer to break the batters' rhythm after an expensive over or against a set batter, and the change brings a higher mishit-wicket chance.
 - **Last-4-overs plan**: asked after the 15th over, second innings only. After a wicket you see the next batter and can send in someone else. The default captain is each team's real captain.
 - **Associate nations**: Netherlands, Scotland, USA, Nepal, UAE, Namibia, Oman, Canada and Papua New Guinea (ODI/T20 only).
-- **A teams and Under-19 teams** for every national side. These players are **generated** (made-up names, no real data) and also serve as a player pool: tick Senior / A team / Under-19 under "Your team" in Play Match and in tournament squads.
+- **A teams and Under-19 teams** for every national side. These players are **generated** (made-up names, no real data) except where a real squad has been loaded from Cricinfo (so far: India Women A) and also serve as a player pool: tick Senior / A team / Under-19 under "Your team" in Play Match and in tournament squads.
 - **Team builder** (home page or Teams & Data): build an Emerging, Rising Stars, A, invitational or club side by picking players from every team in the game.
 - Match summary card, awards and a day-by-day report in the final report.
 

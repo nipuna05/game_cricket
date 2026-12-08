@@ -120,6 +120,12 @@ HUNW|WEF|Welsh Fire Women|#b91c1c|Sarah Bryce.K~Ella McCaughan.Bs~Rhianna Southb
   }
   const parsePlayers = s => s.split('~').map(x => { const p = x.split('.'); const fm = p.length > 2 ? p.pop() : ''; const rt = p.pop(); return { name: p.join('.'), rt, nfmt: Math.max(1, fm.length) }; });
 
+  /* REAL depth squads read from ESPNcricinfo (Cricinfo is the source; ratings are game ratings). Key = generated team id; value = { src, w: women?, p: 'Name.RoleType~...' }.
+     Where a name is already in the senior pool the same player is reused (same ratings and stats). Everything not listed here is still generated. */
+  const REAL_DEPTH = {
+    W_INDW_A: { src: 'Cricinfo, India A Women squad for the England A Women tour (26 Nov 2026)', women: true,
+      p: 'Dinesh Vrinda.Bs~Sanika Chalke.Bs~Shipra Giri.Ks~Gunalan Kamalini.Ks~Niki Prasad.Bs~Tanisha Singh.Bs~Akshita Bhagat.Af~Amanjot Kaur.Am~Shreyanka Patil.As~Anushka Sharma.As~Minnu Mani.Ws~Kashvee Gautam.Wm~Prema Rawat.Ws~Saima Thakor.Wf~Vaishnavi Sharma.Ws' }
+  };
   function buildAll() {
     const nations = D.build(), teams = [];
     const byName = {};
@@ -146,7 +152,7 @@ HUNW|WEF|Welsh Fire Women|#b91c1c|Sarah Bryce.K~Ella McCaughan.Bs~Rhianna Southb
     const shared = {};   // franchise / club players that are not in the men's international pool
     function sharedPlayer(prefix, name, rt, base, nfmt, nation) {
       const k = prefix + norm(name);
-      if (!shared[k]) { const d = defaults(name, rt, base, nfmt); shared[k] = { id: k, name, nation, role: d.role, bat: Math.max(8, Math.min(92, d.bat)), bowl: Math.max(0, Math.min(92, d.bowl)), type: d.type }; }
+      if (!shared[k]) { const d = defaults(name, rt, base, nfmt); shared[k] = { id: k, name, nation, role: d.role, bat: Math.max(8, Math.min(92, Math.round(d.bat))), bowl: Math.max(0, Math.min(92, Math.round(d.bowl))), type: d.type }; }
       return shared[k];
     }
     // women's internationals
@@ -229,8 +235,9 @@ HUNW|WEF|Welsh Fire Women|#b91c1c|Sarah Bryce.K~Ella McCaughan.Bs~Rhianna Southb
       const code = par.id.replace(/^W_/, '').replace(/W$/, ''), rg = REGION[code] || REGION[par.id] || 'anglo', women = !!par.women;
       const top = par.players.map(p => p.role === 'BWL' ? p.bowl : p.role === 'AR' ? (p.bat + p.bowl) / 2 + 6 : p.bat).sort((x, y) => y - x).slice(0, 11);
       const lvl = top.reduce((x, y) => x + y, 0) / (top.length || 1);
-      [['A', 'A team', 'A teams (generated: domestic first-class / club level)', lvl - 15, 0.9], ['U19', 'Under-19', 'Under-19 teams (generated)', lvl - 27, 0.6]].forEach(([k, label, group, base, spread]) => {
-        const names = new Set(), players = MIX.map(([r, ty], i) => {
+      [['A', 'A team', REAL_DEPTH[par.id + '_A'] ? 'A teams (real squad, Cricinfo)' : 'A teams (generated: domestic first-class / club level)', lvl - 15, 0.9], ['U19', 'Under-19', 'Under-19 teams (generated)', lvl - 27, 0.6]].forEach(([k, label, group, base, spread]) => {
+        const real = REAL_DEPTH[par.id + '_' + k];
+        const names = new Set(), players = real ? parsePlayers(real.p).map(q => { const pre = real.women ? 'W_' : 'M_', existed = !!shared[pre + norm(q.name)], pp = sharedPlayer(pre, q.name, q.rt, base, 1, par.id); if (!existed) { pp.pool = 'A'; pp.real = true; } if (q.rt[0] === 'K') pp.keeper = true; return pp; }) : MIX.map(([r, ty], i) => {
           let nm, n = 0;
           do { let h = hash(par.id + k + i + '-' + n++); h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; h = (Math.imul(h ^ (h >>> 13), 3266489909) ^ (h >>> 16)) >>> 0; const fl = women ? WF[rg] : NM[rg][0], sl = NM[rg][1]; nm = fl[h % fl.length] + ' ' + sl[(h >>> 9) % sl.length].replace(/_/g, ' '); } while (names.has(nm) && n < 60);
           names.add(nm);
@@ -241,7 +248,7 @@ HUNW|WEF|Welsh Fire Women|#b91c1c|Sarah Bryce.K~Ella McCaughan.Bs~Rhianna Southb
           if (role === 'WK') p.keeper = true;
           return p;
         });
-        depth.push({ id: par.id + '_' + k, name: par.name + ' ' + label.replace('Under-19', 'U19'), color: par.color, cat: par.cat, group, women, assoc: true, gen: true, youth: k, parent: par.id, players });
+        depth.push({ id: par.id + '_' + k, name: par.name + ' ' + label.replace('Under-19', 'U19'), color: par.color, cat: par.cat, group, women, assoc: true, gen: true, realSquad: !!real, src: real ? real.src : '', youth: k, parent: par.id, players });
       });
     });
     return teams.concat(depth);

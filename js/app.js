@@ -625,10 +625,10 @@
   }
 
   /* ---------- tournaments (each keeps its own records) ---------- */
-  const TT = { league: 'League (round robin + play-offs)', groups: 'World Cup style (2 groups + semi-finals + final)', knockout: 'Knockout (single elimination)', series: 'Bilateral series / Championship (2 teams)' };
-  const tfmt = (type, cat) => ['T10'].concat(CATFMT[cat]).filter(k => !(E.FORMATS[k].test && (type === 'groups' || type === 'knockout'))).concat('CUSTOM');
+  const TT = { league: 'League (round robin + play-offs)', groups: 'World Cup style (2 groups + semi-finals + final)', super6: 'Super 6 (13+ teams: 4 groups, top 3 go to two Super 6 groups, then semi-finals + final)', knockout: 'Knockout (single elimination)', series: 'Bilateral series / Championship (2 teams)' };
+  const tfmt = (type, cat) => ['T10'].concat(CATFMT[cat]).filter(k => !(E.FORMATS[k].test && (type === 'groups' || type === 'super6' || type === 'knockout'))).concat('CUSTOM');
   const TS = { comp: false, pool: { S: true, A: false, U: false }, squad: null, ov: 15, name: '', cat: 'MEN', type: 'league', format: 'T20', teams: null, me: '', n: 3, career: false };
-  const stageName = s => ({ L: 'League', SF: 'Semi-final', F: 'Final', QF: 'Quarter-final' }[s] || s);
+  const stageName = s => ({ L: 'League', S6: 'Super 6', SF: 'Semi-final', F: 'Final', QF: 'Quarter-final' }[s] || s);
   const tname = id => (teamById(id) || { name: id }).name;
   function tournaments() {
     const sub = (location.hash.split('/')[1] || '');
@@ -673,7 +673,7 @@
     TS.teams = TS.teams.filter(id => teams.some(t => t.id === id));
     const fl = tfmt(TS.type, TS.cat); if (fl.indexOf(TS.format) < 0) TS.format = fl.indexOf('T20') >= 0 ? 'T20' : fl[0];
     if (TS.me && !teams.some(t => t.id === TS.me)) TS.me = '';
-    const need = TS.type === 'series' ? 'exactly 2 teams' : TS.type === 'groups' ? 'at least 6 teams' : TS.type === 'league' ? 'at least 3 teams' : 'at least 2 teams';
+    const need = TS.type === 'series' ? 'exactly 2 teams' : TS.type === 'groups' ? 'at least 6 teams' : TS.type === 'super6' ? 'at least 13 teams' : TS.type === 'league' ? 'at least 3 teams' : 'at least 2 teams';
     const groups = {}; teams.forEach(t => (groups[t.group] = groups[t.group] || []).push(t));
     view.innerHTML = `<h1>Create a tournament</h1><div class="card"><div class="row">
       <div><label>Name</label><input id="tn" value="${esc(TS.name)}" placeholder="e.g. World Cup 2027"></div>
@@ -719,6 +719,7 @@
       if (!TS.name.trim()) return err('Give the tournament a name.');
       if (TS.type === 'series' && n !== 2) return err('A series needs exactly 2 teams.');
       if (TS.type === 'groups' && n < 6) return err('World Cup style needs at least 6 teams.');
+      if (TS.type === 'super6' && n < 13) return err('Super 6 needs more than 12 teams (4 groups, top 3 of each go through).');
       if (TS.type === 'league' && n < 3) return err('A league needs at least 3 teams.');
       if (n < 2) return err('Pick at least 2 teams.');
       if (/^TEST/.test(TS.format) && TS.teams.some(id => (teamById(id) || {}).assoc)) return err('Associate nations, A teams and Under-19 teams do not play Tests: untick them (or pick a limited-overs format).');
@@ -762,16 +763,17 @@
   function buildFixtures(T) {
     if (T.type === 'league') T.fixtures = rr(T.teamIds);
     else if (T.type === 'groups') { const s = shuffle(T.teamIds); T.groups = { A: [], B: [] }; s.forEach((id, i) => T.groups[i % 2 ? 'B' : 'A'].push(id)); T.fixtures = rr(T.groups.A, 'A').concat(rr(T.groups.B, 'B')); }
+    else if (T.type === 'super6') { const s = shuffle(T.teamIds); T.groups = { A: [], B: [], C: [], D: [] }; const K = ['A', 'B', 'C', 'D']; s.forEach((id, i) => T.groups[K[i % 4]].push(id)); T.fixtures = [].concat(...K.map(k => rr(T.groups[k], k))); }
     else if (T.type === 'knockout') {
       const s = shuffle(T.teamIds); let p = 1; while (p < s.length) p *= 2;
       const byes = p - s.length; T.pending = s.slice(0, byes);
       const rest = s.slice(byes); T.fixtures = rest.length ? koRound(T, rest).map(f => Object.assign(f, { stage: 'R' + p })) : []; if (!T.fixtures.length) advance(T);
     } else { const [a, b] = T.teamIds; T.fixtures = []; for (let i = 0; i < (T.n || 3); i++) T.fixtures.push(i % 2 ? { a: b, b: a, stage: 'Match ' + (i + 1), res: null } : { a, b, stage: 'Match ' + (i + 1), res: null }); }
   }
-  function standings(T, ids, group) {
+  function standings(T, ids, group, stage) {
     const t = {};
     ids.forEach(id => t[id] = { id, p: 0, w: 0, l: 0, d: 0, pts: 0, rf: 0, bf: 0, ra: 0, ba: 0 });
-    T.fixtures.filter(f => f.stage === 'L' && f.res && (!group || f.group === group)).forEach(f => {
+    T.fixtures.filter(f => f.stage === (stage || 'L') && f.res && (!group || f.group === group)).forEach(f => {
       const r = f.res, A = t[f.a], B = t[f.b]; A.p++; B.p++;
       if (r.winner === f.a) { A.w++; A.pts += 2; B.l++; } else if (r.winner === f.b) { B.w++; B.pts += 2; A.l++; } else { A.d++; B.d++; A.pts++; B.pts++; }
       A.rf += r.a.runs; A.bf += r.a.balls; A.ra += r.b.runs; A.ba += r.b.balls; B.rf += r.b.runs; B.bf += r.b.balls; B.ra += r.a.runs; B.ba += r.a.balls;
@@ -795,6 +797,17 @@
       if (winners.length === 1) { T.champion = winners[0]; T.done = true; return; }
       const next = koRound(T, winners); next.forEach(f => f.stage = roundName(winners.length)); fx.push(...next); return;
     }
+    if (T.type === 'super6') {
+      if (done('F').length) { T.champion = win(done('F')[0]); T.done = true; return; }
+      if (done('SF').length === 2) { const [a, b] = done('SF'); fx.push({ a: win(a), b: win(b), stage: 'F', res: null }); return; }
+      if (done('S6').length) {
+        const X = standings(T, T.super6.X, 'X', 'S6').map(x => x.id), Y = standings(T, T.super6.Y, 'Y', 'S6').map(x => x.id);
+        fx.push({ a: X[0], b: Y[1], stage: 'SF', res: null }, { a: Y[0], b: X[1], stage: 'SF', res: null }); return;
+      }
+      const top3 = k => standings(T, T.groups[k], k).slice(0, 3).map(x => x.id);
+      T.super6 = { X: top3('A').concat(top3('B')), Y: top3('C').concat(top3('D')) };
+      ['X', 'Y'].forEach(k => rr(T.super6[k], k).forEach(f => { f.stage = 'S6'; fx.push(f); })); return;
+    }
     // league / groups: play-offs
     if (done('F').length) { T.champion = win(done('F')[0]); T.done = true; return; }
     if (done('SF').length === 2) { const [a, b] = done('SF'); fx.push({ a: win(a), b: win(b), stage: 'F', res: null }); return; }
@@ -811,9 +824,9 @@
     if (T.done && !T.awards) { S.grantSeries(T); S.save(); }
     const next = T.fixtures.find(f => !f.res), mine = next && T.me && (next.a === T.me || next.b === T.me);
     const test = E.FORMATS[T.format].test;
-    const table = (title, ids, group) => `<div class="card"><h2>${title}</h2><table><tr><th>#</th><th class="l">Team</th><th>P</th><th>W</th><th>L</th>${test ? '<th>D</th>' : '<th>NRR</th>'}<th>Pts</th></tr>
-      ${standings(T, ids, group).map((x, i) => `<tr class="${x.id === T.me ? 'me' : ''}"><td>${i + 1}</td><td class="l">${esc(tname(x.id))}</td><td>${x.p}</td><td>${x.w}</td><td>${x.l}</td>${test ? '<td>' + x.d + '</td>' : '<td>' + (x.nrr >= 0 ? '+' : '') + f1(x.nrr) + '</td>'}<td><b>${x.pts}</b></td></tr>`).join('')}</table></div>`;
-    const tables = T.type === 'league' ? table('Points table', T.teamIds) : T.type === 'groups' ? table('Group A', T.groups.A, 'A') + table('Group B', T.groups.B, 'B') : '';
+    const table = (title, ids, group, stage) => `<div class="card"><h2>${title}</h2><table><tr><th>#</th><th class="l">Team</th><th>P</th><th>W</th><th>L</th>${test ? '<th>D</th>' : '<th>NRR</th>'}<th>Pts</th></tr>
+      ${standings(T, ids, group, stage).map((x, i) => `<tr class="${x.id === T.me ? 'me' : ''}"><td>${i + 1}</td><td class="l">${esc(tname(x.id))}</td><td>${x.p}</td><td>${x.w}</td><td>${x.l}</td>${test ? '<td>' + x.d + '</td>' : '<td>' + (x.nrr >= 0 ? '+' : '') + f1(x.nrr) + '</td>'}<td><b>${x.pts}</b></td></tr>`).join('')}</table></div>`;
+    const tables = T.type === 'league' ? table('Points table', T.teamIds) : T.type === 'groups' ? table('Group A', T.groups.A, 'A') + table('Group B', T.groups.B, 'B') : T.type === 'super6' ? (T.super6 ? table('Super 6 · Group X', T.super6.X, 'X', 'S6') + table('Super 6 · Group Y', T.super6.Y, 'Y', 'S6') : '') + ['A', 'B', 'C', 'D'].map(k => table('Group ' + k, T.groups[k], k)).join('') : '';
     view.innerHTML = `<h1>${esc(T.name)} <span class="tag">${E.FORMATS[T.format].name}</span></h1><div class="mut small">${esc(TT[T.type])} · Records of this tournament are stored separately${T.career ? ' (also counted in career records)' : ''}.${T.companion ? ' A-team companion: <a href="#tournaments/' + T.companion + '">open it</a> (played in step with this one).' : ''}${T.parent ? ' Played alongside <a href="#tournaments/' + T.parent + '">' + esc((S.tournament(T.parent) || {}).name || 'the main tournament') + '</a>.' : ''}</div>
       ${T.done ? `<div class="banner">${T.champion ? '🏆 ' + esc(tname(T.champion)) + (T.type === 'series' ? ' win the series (' + esc(T.summary) + ')' : ' are the champions!') : 'Series drawn (' + esc(T.summary) + ')'}</div>` : ''}
       ${T.done && T.awards && T.awards.length ? awardsHTML(T.awards, 'Tournament awards') : ''}

@@ -168,6 +168,7 @@
       this.xi = [o.xiA, o.xiB]; this.captain = [o.capA || o.xiA[0], o.capB || o.xiB[0]];
       this.pitch = o.pitch || 'balanced';
       this.practice = o.practice || null; this.reviewsInit = o.reviews != null ? o.reviews : (FORMATS[o.format] && FORMATS[o.format].test ? 3 : 2); this.control = o.control || null; this.focus = o.focus || null; this.opening = o.opening || null; this.death = o.death ? [o.death, null] : null;   // opening[0] / [1]: [over1 bowler id, over2 bowler id] for the side fielding that is team 0 / 1
+      this.impact = !!o.impact && Array.isArray(o.bench); this.bench = this.impact ? o.bench.map(b => b.slice()) : null; this.impactAsk = !!o.impactAsk; this.impactUsed = [null, null]; this._impactDone = false;   // Impact Player: franchise T20, one swap per team at the innings break
       this.overSet = null; this.women = !!o.women;
       this.rng = o.seed != null ? mulberry(o.seed) : Math.random;
       this.innings = []; this.cur = null; this.totalBalls = 0;
@@ -206,6 +207,32 @@
       this.say(this.teams[this.tossWinner].name + ' won the toss and chose to ' + decision + '.');
     }
     say(t) { this.log.push(t); }
+    /* Impact Player: once per team, at the innings break, swap one player for one of the named substitutes (who can bat and bowl). Returns an error text or null. */
+    impactSub(side, outId, inId) {
+      const inn = this.cur; if (!this.impact) return 'Impact Player is not in use in this match.';
+      if (this.impactUsed[side]) return 'The Impact Player has already been used.';
+      if (!inn || inn.index !== 1 || inn.balls !== 0 || inn.superOver) return 'The Impact Player can only come on at the innings break.';
+      const xi = this.xi[side], oi = xi.findIndex(p => p.id === outId), bi = this.bench[side].findIndex(p => p.id === inId); if (oi < 0 || bi < 0) return 'Not a valid swap.';
+      const sub = this.bench[side][bi], out = xi[oi], trial = xi.map((p, i) => i === oi ? sub : p), errs = validateXI(trial, this.format); if (errs.length) return errs[0];
+      if (inn.bi === side) { const k = inn.order.findIndex(p => p.id === outId); if (k < 0 || inn.bat[outId].state !== 'dnb') return 'That batter is already at the crease.'; inn.order[k] = sub; delete inn.bat[outId]; inn.bat[sub.id] = { p: sub, runs: 0, balls: 0, f4: 0, s6: 0, out: null, state: 'dnb' }; }
+      xi[oi] = sub; this.bench[side].splice(bi, 1);
+      if (this.captain[side] && this.captain[side].id === outId) this.captain[side] = xi[0];
+      if (inn.bi !== side) inn.keeper = inn.fielders.find(p => p.role === 'WK') || inn.fielders.find(p => p.keeper) || inn.fielders[0];
+      this.impactUsed[side] = { out, in: sub }; this.say('Impact Player: ' + sub.name + ' replaces ' + out.name + ' for ' + this.teams[side].name + '.'); return null;
+    }
+    /* the computer's side picks the substitute that helps most: a bowler when it is about to field, a batter when it is about to chase */
+    aiImpact(side) {
+      const inn = this.cur, xi = this.xi[side], bat = inn.bi === side; let best = null, gain = 5;
+      this.bench[side].forEach(sub => xi.forEach(out => {
+        if (bat && inn.bat[out.id] && inn.bat[out.id].state !== 'dnb') return;
+        const g = bat ? sub.bat - out.bat : sub.bowl - out.bowl; if (g <= gain) return;
+        if (!bat && (out.role === 'BWL' || out.role === 'AR' && out.bowl >= 60 || out.role === 'WK')) return;
+        if (bat && (out.role === 'WK' || out.role === 'BAT' && out.bat >= 60)) return;
+        if (!validateXI(xi.map(p => p === out ? sub : p), this.format).length) { gain = g; best = [out, sub]; }
+      }));
+      if (best) this.impactSub(side, best[0].id, best[1].id);
+    }
+    needsImpact() { const inn = this.cur; return !!(this.impact && this.impactAsk && inn && inn.index === 1 && inn.balls === 0 && !inn.superOver && !this.impactUsed[0] && !this._impactAsked && !this.finished && (this._impactAsked = true)); }
     newInnings(bi, extra) {
       const f = this.fmt;
       const o = Object.assign({}, extra || {});
@@ -454,6 +481,7 @@
       ctl = ctl || {};
       if (this.finished) return null;
       const f = this.fmt, inn = this.cur;
+      if (this.impact && !this._impactDone && inn.index === 1 && inn.balls === 0 && !inn.superOver) { this._impactDone = true; [0, 1].forEach(sd => { if (!(this.impactAsk && sd === 0) && !this.impactUsed[sd]) this.aiImpact(sd); }); }
       if (inn.legalInOver === 0 && !inn.cur) {
         const pi = this.pendingInput();
         if (pi && pi.type === 'over' && !ctl.auto) return { kind: 'need', need: pi };

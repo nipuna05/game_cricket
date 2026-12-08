@@ -283,7 +283,7 @@
       }
       if (!(custom && custom.length === XN(FK))) xi.sort((a, b) => (b.bat - (b.role === 'BWL' ? 30 : 0)) - (a.bat - (a.role === 'BWL' ? 30 : 0)));
       const oxi = aiXI(opp, FK);
-      const m = new E.Match({ format: FK, teamA: teamLite(me), teamB: teamLite(opp), xiA: xi, xiB: oxi, capA: defaultCaptain(me, xi, FK), capB: defaultCaptain(opp, oxi, FK), pitch: AS.pitch, women: !!me.women, focus: { id: focus.id, all: team, bat: !prac || AS.pm !== 'bowl', bowl: !prac || AS.pm !== 'bat' }, practice: prac ? { unlimited: AS.pw === 'unl', mode: AS.pm || 'both' } : null, opening: custom && AS.open ? [AS.open, null] : null });
+      const m = new E.Match(Object.assign({ format: FK, teamA: teamLite(me), teamB: teamLite(opp), xiA: xi, xiB: oxi, capA: defaultCaptain(me, xi, FK), capB: defaultCaptain(opp, oxi, FK), pitch: AS.pitch, women: !!me.women, focus: { id: focus.id, all: team, bat: !prac || AS.pm !== 'bowl', bowl: !prac || AS.pm !== 'bat' }, practice: prac ? { unlimited: AS.pw === 'unl', mode: AS.pm || 'both' } : null, opening: custom && AS.open ? [AS.open, null] : null }, impactOpts([me, opp], [xi, oxi], FK, !prac)));
       arcadeLive(m, { format: FK, practice: prac, tag: (prac ? 'Practice · ' : team ? 'Team mode · ' : 'Player mode · ') + focus.name, back: '#arcade', teams: [me, opp] }, focus);
     };
   }
@@ -315,6 +315,7 @@
     (async () => {
       let guard = 0;
       while (!m.finished && !stopped && $('#ar') && guard++ < 100000) {
+        if (m.needsImpact()) { await askImpact(m, focus.id); if (stopped || !$('#ar')) return; }
         if (m.needsDeathPlan(m.cur)) { await askDeathPlan(m); if (stopped || !$('#ar')) return; }
         let need = m.focusNeed();
         if (!need) {
@@ -421,8 +422,31 @@
   }
 
   /* ---------- live match ---------- */
+  /* Impact Player (franchise T20): each side names 5 substitutes; once per team, at the innings break, one of them can replace a player */
+  const impactOn = (A, B, fmt) => fmt === 'T20' && [A, B].every(t => t && (t.cat === 'FRANCHISE' || t.cat === 'WFRANCHISE'));
+  function benchOf(team, xi) {
+    const ids = new Set(xi.map(p => p.id)), rest = team.players.filter(p => !ids.has(p.id)), out = [], add = p => { if (p && !out.includes(p) && out.length < 5) out.push(p); };
+    rest.slice().sort((a, b) => b.bowl - a.bowl).slice(0, 2).forEach(add); rest.filter(p => p.role !== 'BWL').sort((a, b) => b.bat - a.bat).slice(0, 2).forEach(add);
+    rest.filter(p => p.role === 'AR').sort((a, b) => b.bat + b.bowl - a.bat - a.bowl).slice(0, 1).forEach(add); rest.slice().sort((a, b) => rating(b) - rating(a)).forEach(add); return out;
+  }
+  const impactOpts = (teams, xis, fmt, ask) => impactOn(teams[0], teams[1], fmt) ? { impact: true, impactAsk: !!ask, bench: [benchOf(teams[0], xis[0]), benchOf(teams[1], xis[1])] } : {};
+  function askImpact(m, protectId) {
+    return new Promise(res => {
+      const inn = m.cur, batting = inn.bi === 0, bench = m.bench[0]; if (!bench.length) return res();
+      const outs = m.xi[0].filter(p => p.id !== protectId && !(batting && inn.bat[p.id] && inn.bat[p.id].state !== 'dnb'));
+      const wrap = document.createElement('div'); wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;display:flex;align-items:center;justify-content:center;padding:12px';
+      wrap.innerHTML = `<div class="card" style="max-width:560px;width:100%;max-height:90vh;overflow:auto"><h2>⚡ Impact Player</h2>
+        <div class="small mut" style="margin-bottom:8px">Innings break. Once in the match you may swap one player for a named substitute, who can bat and bowl. ${batting ? 'You are about to bat: only players yet to bat can go.' : 'You are about to bowl.'}</div>
+        <div class="row"><div><label>Player going off</label><select id="imo">${outs.map(p => `<option value="${p.id}">${esc(p.name)} (${p.role} · Bat ${p.bat} · Bowl ${p.bowl})</option>`).join('')}</select></div>
+        <div><label>Impact Player coming on</label><select id="imi">${bench.map(p => `<option value="${p.id}">${esc(p.name)} (${p.role} · Bat ${p.bat} · Bowl ${p.bowl})</option>`).join('')}</select></div></div>
+        <div class="row" style="margin-top:10px"><button class="pri" id="imgo">Swap</button><button id="imno">No swap</button><span id="imerr" class="err"></span></div></div>`;
+      document.body.appendChild(wrap);
+      wrap.querySelector('#imno').onclick = () => { wrap.remove(); res(); };
+      wrap.querySelector('#imgo').onclick = () => { const e = m.impactSub(0, wrap.querySelector('#imo').value, wrap.querySelector('#imi').value); if (e) return wrap.querySelector('#imerr').textContent = e; wrap.remove(); res(true); };
+    });
+  }
   function openMatch(o) {
-    const m = new E.Match({ format: o.format, teamA: teamLite(o.teams[0]), teamB: teamLite(o.teams[1]), xiA: o.xis[0], xiB: o.xis[1], capA: o.caps[0], capB: o.caps[1], pitch: o.pitch, control: ctlActive(), women: !!o.women, opening: o.opening ? [o.opening, null] : null, death: o.death || null });
+    const m = new E.Match(Object.assign({ format: o.format, teamA: teamLite(o.teams[0]), teamB: teamLite(o.teams[1]), xiA: o.xis[0], xiB: o.xis[1], capA: o.caps[0], capB: o.caps[1], pitch: o.pitch, control: ctlActive(), women: !!o.women, opening: o.opening ? [o.opening, null] : null, death: o.death || null }, impactOpts(o.teams, o.xis, o.format, true)));
     const me = o.teams[0];
     view.innerHTML = `<h1>${esc(me.name)} v ${esc(o.teams[1].name)} · ${E.FORMATS[o.format].name}</h1>
       <div class="card" id="toss"><h2>Toss</h2><p>Pitch: <b>${E.PITCHES[o.pitch]}</b>. Call the coin toss:</p>
@@ -454,12 +478,14 @@
     function checkLift() {
       if (m.finished || m.pendingInput()) return false;
       if (m.needsOpeners(m.cur)) { liftResume = auto; stop(); openAsk = true; paint(); return true; }
+      if (m.needsImpact()) { const wasAuto = auto; stop(); askImpact(m).then(() => { paint(); if (wasAuto) start(); }); return true; }
       if (m.needsDeathPlan(m.cur)) { const wasAuto = auto; stop(); askDeathPlan(m).then(() => { paint(); if (wasAuto) start(); }); return true; }
       const r = m.restrictionLifted(m.cur); if (!r) return false;
       liftResume = auto; stop(); lift = r; paint(); return true;
     }
     function openGate() {
       if (m.finished || m.pendingInput()) return false;
+      if (m.needsImpact()) { askImpact(m).then(() => { paint(); }); return true; }
       if (m.needsDeathPlan(m.cur)) { askDeathPlan(m).then(() => { paint(); }); return true; }
       if (!m.needsOpeners(m.cur)) return false; liftResume = false; openAsk = true; paint(); return true;
     }
@@ -563,6 +589,7 @@
       <table><tr><th>Batter</th><th class="l">Dismissal</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr>
       ${c.bat.map(b => `<tr><td>${esc(b.n)}</td><td class="l mut">${esc(b.o)}</td><td><b>${b.r}</b></td><td>${b.b}</td><td>${b.f}</td><td>${b.s}</td><td>${b.b ? f1(b.r / b.b * 100, 1) : '-'}</td></tr>`).join('')}
       <tr><td>Extras</td><td class="l mut">w ${c.extras.w}, nb ${c.extras.nb}, b ${c.extras.b}, lb ${c.extras.lb}${c.extras.pen ? ', pen ' + c.extras.pen : ''}</td><td><b>${c.extras.w + c.extras.nb + c.extras.b + c.extras.lb + (c.extras.pen || 0)}</b></td><td colspan="4"></td></tr></table>
+      ${c.imp && c.imp.length ? `<div class="small ok">⚡ Impact Player: ${c.imp.map(esc).join('; ')}</div>` : ''}
       ${c.dnb.length ? `<div class="small mut">Did not bat: ${c.dnb.map(esc).join(', ')}</div>` : ''}
       <div class="small mut">Fall of wickets: ${c.fow.map(w => `${w.n}-${w.runs} (${esc(w.name)}, ${w.over})`).join(', ') || '-'}</div>
       <table style="margin-top:6px"><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Econ</th></tr>
@@ -916,7 +943,7 @@
     const A = teamById(f.a), B = teamById(f.b), fmt = T.format;
     const sqOf = t => t.id === T.me && T.squad && T.squad.length ? Object.assign({}, t, { players: withPool(t, { S: true, A: true, U: true }).players.filter(p => T.squad.includes(p.id)) }) : t;
     const xiFor = t => { const tt = sqOf(t), s = savedXI(tt, fmt); return t.id === T.me && s.length === XN(fmt) && !E.validateXI(s, fmt).length && s.every(p => tt.players.some(q => q.id === p.id)) ? s : aiXI(tt, fmt); };
-    const m = new E.Match({ format: fmt, teamA: teamLite(A), teamB: teamLite(B), xiA: xiFor(A), xiB: xiFor(B), pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], women: !!A.women });
+    const xa = xiFor(A), xb = xiFor(B), m = new E.Match(Object.assign({ format: fmt, teamA: teamLite(A), teamB: teamLite(B), xiA: xa, xiB: xb, pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], women: !!A.women }, impactOpts([A, B], [xa, xb], fmt, false)));
     m.doToss(0, Math.random() < 0.5 ? 'heads' : 'tails'); m.start(m.chooseAI(m.tossWinner)); m.playAll(); return m;
   }
   function simFixture(T, f) {
@@ -935,7 +962,7 @@
       const all = $('#ppl').value === 'ALL', focus = all ? { id: null, name: meT.name + ' (whole team)', role: 'BAT', all: true } : sqT.players.find(p => p.id === $('#ppl').value);
       let xi = aiXI(sqT, FK);
       if (!all && !xi.some(p => p.id === focus.id)) { const cand = xi.slice().sort((a, b) => rating(a) - rating(b)); let ok = null; for (const cc of cand) { const t = xi.map(p => p === cc ? focus : p); if (!E.validateXI(t, FK).length) { ok = t; break; } } if (!ok) return $('#pperr').textContent = 'Could not fit this player into a valid XI.'; xi = ok; }
-      const oxi = aiXI(opp, FK), m = new E.Match({ format: FK, teamA: teamLite(meT), teamB: teamLite(opp), xiA: xi, xiB: oxi, capA: defaultCaptain(meT, xi, FK), capB: defaultCaptain(opp, oxi, FK), pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], women: !!meT.women, focus: { id: focus.id, all, bat: true, bowl: true } });
+      const oxi = aiXI(opp, FK), m = new E.Match(Object.assign({ format: FK, teamA: teamLite(meT), teamB: teamLite(opp), xiA: xi, xiB: oxi, capA: defaultCaptain(meT, xi, FK), capB: defaultCaptain(opp, oxi, FK), pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], women: !!meT.women, focus: { id: focus.id, all, bat: true, bowl: true } }, impactOpts([meT, opp], [xi, oxi], FK, true)));
       arcadeLive(m, { format: FK, practice: null, tag: T.name + ' · ' + stageName(f.stage), tournament: T.id, back: '#tournaments/' + T.id, teams: [meT, opp],
         onDone: mm => {
           const ids = [T.me, oppId], w = mm.winner == null ? null : ids[mm.winner], me = sideOf(mm, 0), op = sideOf(mm, 1);

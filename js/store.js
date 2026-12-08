@@ -164,7 +164,7 @@
       bat: inn.order.map(p => inn.bat[p.id]).filter(b => b.state !== 'dnb').map(b => ({ n: nm(b.p, cb), r: b.runs, b: b.balls, f: b.f4, s: b.s6, o: b.out || 'not out' })),
       dnb: inn.order.map(p => inn.bat[p.id]).filter(b => b.state === 'dnb').map(b => nm(b.p, cb)),
       bowl: Object.values(inn.bowl).map(b => ({ n: nm(b.p, cf), b: b.balls, m: b.maidens, r: b.runs, w: b.wkts })),
-      fow: inn.fow
+      fow: inn.fow, imp: (inn.index === 1 && m.impactUsed ? m.impactUsed.map((u, i) => u ? u.in.name + ' replaced ' + u.out.name + ' (' + m.teams[i].name + ')' : null).filter(Boolean) : [])
     }); });
   }
 

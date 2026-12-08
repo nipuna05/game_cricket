@@ -12,6 +12,8 @@
     try { renderer = new T.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' }); } catch (e) { return null; }
     if (!renderer || !renderer.getContext()) return null;
     renderer.setPixelRatio(Math.min(2, root.devicePixelRatio || 1)); renderer.setSize(W, H, false); renderer.setClearColor(0x0b1224, 1);
+    const lowEnd = (root.navigator && root.navigator.hardwareConcurrency || 4) <= 4;
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
     const canvas = renderer.domElement; canvas.style.width = '100%'; canvas.style.maxWidth = '440px'; canvas.style.borderRadius = '12px'; canvas.style.display = 'block';
     const scene = new T.Scene(), camera = new T.PerspectiveCamera(60, W / H, 0.1, 600); scene.fog = new T.Fog(0x2a3550, 140, 330);
     const V = (x, y, z) => new T.Vector3(x, y, z), Y = V(0, 1, 0), lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -49,16 +51,17 @@
     const ballTex = canvasTex(128, 64, (g, w, h) => { g.fillStyle = '#c4112f'; g.fillRect(0, 0, w, h); g.fillStyle = '#ff7a90'; g.fillRect(0, 0, w, 20); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke(); g.setLineDash([4, 3]); g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, h / 2 - 5); g.lineTo(w, h / 2 - 5); g.moveTo(0, h / 2 + 5); g.lineTo(w, h / 2 + 5); g.stroke(); });
 
     /* ---------- lights, sky, ground, stadium ---------- */
-    scene.add(new T.HemisphereLight(0xcfe0ff, 0x2f7a43, 0.78)); const sun = new T.DirectionalLight(0xfff0d0, 0.62); sun.position.set(-30, 70, -20); scene.add(sun); scene.add(new T.AmbientLight(0xffffff, 0.12));
+    scene.add(new T.HemisphereLight(0xcfe0ff, 0x2f7a43, 0.78)); const sun = new T.DirectionalLight(0xfff0d0, 0.7); sun.position.set(-22, 46, -6 + CZ); sun.target.position.set(0, 0, CZ); scene.add(sun, sun.target);
+    sun.castShadow = true; sun.shadow.mapSize.set(lowEnd ? 1024 : 2048, lowEnd ? 1024 : 2048); Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 21, bottom: -21, near: 5, far: 120 }); sun.shadow.bias = -0.0006; sun.shadow.radius = 2;   // real shadows over the pitch and the close fielders scene.add(new T.AmbientLight(0xffffff, 0.12));
     const sky = new T.Mesh(new T.SphereGeometry(420, 24, 16), new T.MeshBasicMaterial({ map: skyTex, side: T.BackSide, fog: false })); scene.add(sky);
-    const ground = new T.Mesh(new T.CircleGeometry(130, 64), new T.MeshLambertMaterial({ map: grassTex })); ground.rotation.x = -Math.PI / 2; ground.position.set(CX, 0, CZ); scene.add(ground);
+    const ground = new T.Mesh(new T.CircleGeometry(130, 64), new T.MeshLambertMaterial({ map: grassTex })); ground.rotation.x = -Math.PI / 2; ground.position.set(CX, 0, CZ); ground.receiveShadow = true; scene.add(ground);
     const rope = new T.Mesh(new T.TorusGeometry(ROPE, 0.12, 6, 96), new T.MeshBasicMaterial({ color: 0xf1f5f9 })); rope.rotation.x = Math.PI / 2; rope.position.set(CX, 0.1, CZ); scene.add(rope);
     const circle = new T.Mesh(new T.RingGeometry(27.3, 27.6, 96), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 })); circle.rotation.x = -Math.PI / 2; circle.position.set(CX, 0.02, CZ); scene.add(circle);
     const boards = new T.Mesh(new T.CylinderGeometry(72.5, 72.5, 1.2, 96, 1, true), new T.MeshBasicMaterial({ map: adTex, side: T.BackSide, color: 0xc8c8c8 })); boards.position.set(CX, 0.6, CZ); scene.add(boards);
     const stands = new T.Mesh(new T.CylinderGeometry(112, 76, 34, 96, 1, true), new T.MeshBasicMaterial({ map: crowdTex, side: T.BackSide, color: 0x80869a })); stands.position.set(CX, 17, CZ); scene.add(stands);
     const roof = new T.Mesh(new T.RingGeometry(108, 124, 96), new T.MeshBasicMaterial({ color: 0x0c111a, side: T.DoubleSide })); roof.rotation.x = -Math.PI / 2; roof.position.set(CX, 36, CZ); scene.add(roof);
     for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2, x = CX + Math.cos(a) * 104, z = CZ + Math.sin(a) * 104; const pole = new T.Mesh(new T.CylinderGeometry(0.7, 1.1, 60, 8), new T.MeshLambertMaterial({ color: 0x242b39 })); pole.position.set(x, 30, z); scene.add(pole); const head = new T.Mesh(new T.BoxGeometry(14, 7, 2), new T.MeshBasicMaterial({ color: 0xfff7d6, fog: false })); head.position.set(x, 62, z); head.lookAt(CX, 20, CZ); scene.add(head); const sp = new T.Sprite(new T.SpriteMaterial({ map: glowTex, blending: T.AdditiveBlending, depthWrite: false, fog: false })); sp.scale.set(70, 70, 1); sp.position.set(x, 62, z); scene.add(sp); }
-    const pitch = new T.Mesh(new T.PlaneGeometry(3.05, PL + 4.4), new T.MeshLambertMaterial({ map: pitchTexFor('balanced') })); pitch.rotation.x = -Math.PI / 2; pitch.position.set(0, 0.01, PL / 2); scene.add(pitch);
+    const pitch = new T.Mesh(new T.PlaneGeometry(3.05, PL + 4.4), new T.MeshLambertMaterial({ map: pitchTexFor('balanced') })); pitch.rotation.x = -Math.PI / 2; pitch.position.set(0, 0.01, PL / 2); pitch.receiveShadow = true; scene.add(pitch);
     const lineMat = new T.MeshBasicMaterial({ color: 0xffffff });
     /* creases: bowling crease (short, 2.64 m, through the stumps), popping crease (long, 7.32 m, 1.22 m in front), return creases (2.44 m from the bowling crease, beyond the popping crease) */
     [[0, 1.22, 1], [PL, PL - 1.22, -1]].forEach(zz => {
@@ -68,14 +71,28 @@
     });
     /* stumps and bails */
     const stumpGeo = new T.CylinderGeometry(0.019, 0.019, 0.71, 8), stumpMat = new T.MeshLambertMaterial({ color: 0xf5f0dc }), bailGeo = new T.CylinderGeometry(0.01, 0.01, 0.11, 6), bailMat = new T.MeshLambertMaterial({ color: 0xfacc15 });
-    const sets = [0, PL].map(z => { const g = new T.Group(), st = [], bl = []; [-0.114, 0, 0.114].forEach(x => { const m = new T.Mesh(stumpGeo, stumpMat); m.position.set(x, 0.355, 0); g.add(m); st.push(m); }); [-0.057, 0.057].forEach(x => { const m = new T.Mesh(bailGeo, bailMat); m.rotation.z = Math.PI / 2; m.position.set(x, 0.72, 0); g.add(m); bl.push(m); }); g.position.set(0, 0, z); scene.add(g); return { g, st, bl }; });
+    const sets = [0, PL].map(z => { const g = new T.Group(), st = [], bl = []; [-0.114, 0, 0.114].forEach(x => { const m = new T.Mesh(stumpGeo, stumpMat); m.castShadow = true; m.position.set(x, 0.355, 0); g.add(m); st.push(m); }); [-0.057, 0.057].forEach(x => { const m = new T.Mesh(bailGeo, bailMat); m.rotation.z = Math.PI / 2; m.position.set(x, 0.72, 0); g.add(m); bl.push(m); }); g.position.set(0, 0, z); scene.add(g); return { g, st, bl }; });
+    /* sight screens behind both ends, camera flashes twinkling in the stands, and dust where the ball pitches */
+    [-1, 1].forEach(sgn => {
+      const sg = new T.Group(), fr = new T.Mesh(new T.BoxGeometry(15, 10.4, 0.5), new T.MeshLambertMaterial({ color: 0x1f2937 })), bd = new T.Mesh(new T.BoxGeometry(14, 9.4, 0.62), new T.MeshLambertMaterial({ color: 0xffffff, emissive: 0xaab4c4 }));
+      fr.position.y = 5.4; bd.position.y = 5.4; sg.add(fr, bd); [-6.6, 6.6].forEach(x => { const lg = new T.Mesh(new T.BoxGeometry(0.4, 1, 0.4), new T.MeshLambertMaterial({ color: 0x374151 })); lg.position.set(x, 0.5, 0); sg.add(lg); });
+      sg.position.set(CX, 0, CZ + sgn * 65.5); scene.add(sg);
+    });
+    const SPK = 240, spkGeo = new T.BufferGeometry(), spkPos = new Float32Array(SPK * 3);
+    const spkPlace = i => { const a = rnd() * Math.PI * 2, h = 4 + rnd() * 26, rr = 76 + 36 * h / 34 - 1.5; spkPos[i * 3] = CX + Math.cos(a) * rr; spkPos[i * 3 + 1] = h; spkPos[i * 3 + 2] = CZ + Math.sin(a) * rr; };
+    for (let i = 0; i < SPK; i++) spkPlace(i);
+    spkGeo.setAttribute('position', new T.BufferAttribute(spkPos, 3));
+    const sparks = new T.Points(spkGeo, new T.PointsMaterial({ size: 2.6, map: glowTex, transparent: true, depthWrite: false, blending: T.AdditiveBlending, color: 0xfff6d8, fog: false, opacity: 0.85 })); scene.add(sparks);
+    const dust = []; for (let i = 0; i < 18; i++) { const sp = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: 0xcbb68a, transparent: true, depthWrite: false, opacity: 0 })); sp.visible = false; sp.userData = { age: 9, vx: 0, vy: 0, vz: 0 }; scene.add(sp); dust.push(sp); }
+    let lastBallY = null, lastNow = (root.performance || Date).now();
+    function puff(x, z, n, big) { let k = 0; dust.forEach(sp => { if (k >= n || sp.userData.age < 1) return; k++; sp.userData = { age: 0, vx: (rnd() - 0.5) * 1.6, vy: 0.5 + rnd() * 1.1, vz: (rnd() - 0.5) * 1.6 }; sp.position.set(x, 0.1, z); sp.scale.setScalar(big ? 0.9 : 0.5); sp.visible = true; }); }
     /* ball + trail + blob shadow */
     const ballMesh = new T.Mesh(new T.SphereGeometry(0.075, 14, 10), new T.MeshLambertMaterial({ map: ballTex })); ballMesh.visible = false; scene.add(ballMesh);
     const ballShadow = new T.Mesh(new T.PlaneGeometry(0.6, 0.6), new T.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false })); ballShadow.rotation.x = -Math.PI / 2; scene.add(ballShadow);
     const trail = []; for (let i = 0; i < 8; i++) { const m = new T.Mesh(new T.SphereGeometry(0.06, 6, 5), new T.MeshBasicMaterial({ color: 0xff5a6e, transparent: true, opacity: 0.2, depthWrite: false })); m.visible = false; scene.add(m); trail.push(m); }
 
     /* ---------- characters ---------- */
-    const shared = { cyl: new T.CylinderGeometry(0.62, 1, 1, 10), cyl1: new T.CylinderGeometry(1, 1, 1, 10), box: new T.BoxGeometry(1, 1, 1), sph: new T.SphereGeometry(1, 14, 10), hemi: new T.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), plane: new T.PlaneGeometry(1, 1) };
+    const shared = { cyl: new T.CylinderGeometry(0.62, 1, 1, 16), cyl1: new T.CylinderGeometry(1, 1, 1, 16), box: new T.BoxGeometry(1, 1, 1), sph: new T.SphereGeometry(1, 20, 14), hemi: new T.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), plane: new T.PlaneGeometry(1, 1) };
     const lam = c => new T.MeshLambertMaterial({ color: c });
     const _x = V(0, 0, 0), _y = V(0, 0, 0), _z = V(0, 0, 0), _m = new T.Matrix4();
     function setBasis(mesh, pos, x, y, z) { mesh.matrixAutoUpdate = false; _m.makeBasis(x, y, z); _m.setPosition(pos); mesh.matrix.copy(_m); mesh.matrixWorldNeedsUpdate = true; }
@@ -95,12 +112,12 @@
       const g = new T.Group(), P = {}, M = {};
       ['shirt', 'sleeve', 'pants', 'skin', 'hair', 'shoe', 'pad', 'glove', 'helmet', 'cap', 'wood', 'grip', 'trim', 'dark', 'white'].forEach(k => M[k] = lam(0xffffff));
       M.shoe.color.set(0x0f172a); M.pad.color.set(0xf8fafc); M.glove.color.set(0xf8fafc); M.helmet.color.set(0x1e3a8a); M.wood.color.set(0xf0d9a5); M.wood.emissive = new T.Color(0x3a2a10); M.grip.color.set(0x1f2937); M.dark.color.set(0x0b0f17); M.white.color.set(0xf4f6f8); M.pants.color.set(0xeef0f3);
-      const mk = (geo, mat) => { const m = new T.Mesh(geo, mat); g.add(m); return m; };
-      P.torso = mk(shared.cyl, M.shirt); P.pelvis = mk(shared.cyl1, M.pants); P.neck = mk(shared.cyl1, M.skin);
+      const mk = (geo, mat) => { const m = new T.Mesh(geo, mat); m.castShadow = true; g.add(m); return m; };
+      P.torso = mk(shared.cyl, M.shirt); P.pelvis = mk(shared.cyl1, M.pants); P.neck = mk(shared.cyl1, M.skin); P.collar = mk(shared.cyl1, M.trim); P.belt = mk(shared.cyl1, M.dark);
       ['L', 'R'].forEach(k => { P['th' + k] = mk(shared.cyl, M.pants); P['sh' + k] = mk(shared.cyl, M.pants); P['pad' + k] = mk(shared.box, M.pad); P['foot' + k] = mk(shared.box, M.shoe); P['ua' + k] = mk(shared.cyl, M.sleeve); P['fa' + k] = mk(shared.cyl, M.skin); P['hand' + k] = mk(shared.sph, M.skin); P['kn' + k] = mk(shared.sph, M.pad); });
       /* head group: face features at +z */
       const head = new T.Group(); g.add(head); P.head = head;
-      const hs = new T.Mesh(shared.sph, M.skin); hs.scale.set(0.098, 0.118, 0.105); head.add(hs); P.hs = hs;
+      const hs = new T.Mesh(shared.sph, M.skin); hs.castShadow = true; hs.scale.set(0.098, 0.118, 0.105); head.add(hs); P.hs = hs;
       const eyeMat = lam(0xf8fafc), pupil = lam(0x0b0b0b);
       [-1, 1].forEach(s => { const e = new T.Mesh(shared.sph, eyeMat); e.scale.set(0.017, 0.011, 0.008); e.position.set(s * 0.038, 0.012, 0.098); head.add(e); const p = new T.Mesh(shared.sph, pupil); p.scale.set(0.008, 0.008, 0.005); p.position.set(s * 0.038, 0.012, 0.104); head.add(p); const br = new T.Mesh(shared.box, M.hair); br.scale.set(0.034, 0.006, 0.006); br.position.set(s * 0.04, 0.04, 0.098); head.add(br); const ear = new T.Mesh(shared.sph, M.skin); ear.scale.set(0.012, 0.025, 0.018); ear.position.set(s * 0.097, 0, 0); head.add(ear); });
       const nose = new T.Mesh(shared.sph, M.skin); nose.scale.set(0.014, 0.022, 0.016); nose.position.set(0, -0.012, 0.108); head.add(nose);
@@ -118,16 +135,16 @@
       /* back of shirt: name and number */
       P.num = new T.Mesh(shared.plane, new T.MeshBasicMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide })); g.add(P.num);
       /* bat */
-      const bat = new T.Group(); P.bat = bat; g.add(bat); P.handle = new T.Mesh(shared.cyl1, M.grip); P.blade = new T.Mesh(shared.box, M.wood); P.shoulder = new T.Mesh(shared.box, M.wood); bat.add(P.handle, P.blade, P.shoulder); bat.matrixAutoUpdate = false;
+      const bat = new T.Group(); P.bat = bat; g.add(bat); P.handle = new T.Mesh(shared.cyl1, M.grip); P.blade = new T.Mesh(shared.box, M.wood); P.shoulder = new T.Mesh(shared.box, M.wood); P.handle.castShadow = P.blade.castShadow = P.shoulder.castShadow = true; bat.add(P.handle, P.blade, P.shoulder); bat.matrixAutoUpdate = false;
       P.hballMesh = new T.Mesh(new T.SphereGeometry(0.06, 10, 8), new T.MeshLambertMaterial({ map: ballTex })); g.add(P.hballMesh);
-      P.shadow = new T.Mesh(shared.plane, new T.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false })); P.shadow.rotation.x = -Math.PI / 2; P.shadow.scale.set(1.5, 1.5, 1); g.add(P.shadow);
+      P.shadow = new T.Mesh(shared.plane, new T.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0.55 })); P.shadow.rotation.x = -Math.PI / 2; P.shadow.scale.set(1.5, 1.5, 1); g.add(P.shadow);
       g.userData = { P, M, sig: '' }; scene.add(g); return g;
     }
 
     function dress(g, a) {
       const U = g.userData, M = U.M, P = U.P, lk = a.look || {}, sig = [a.col, a.trim, a.role, lk.skin, lk.hair, lk.beard, lk.shades, lk.bald, a.num, a.name].join('|'); if (U.sig === sig) return; U.sig = sig;
       const role = a.role, ump = role === 'ump', bat = role === 'bat', keep = role === 'keeper';
-      M.shirt.color.set(ump ? 0xe5e7eb : a.col || '#2563eb'); M.sleeve.color.set(ump ? 0xe5e7eb : a.col || '#2563eb'); M.pants.color.set(ump ? 0x222a38 : 0xeef0f3); M.skin.color.set(lk.skin || a.skin || '#c58c66'); M.hair.color.set(lk.hair || '#1b1b1b'); M.cap.color.set(a.col || '#f59e0b');
+      M.shirt.color.set(ump ? 0xe5e7eb : a.col || '#2563eb'); M.sleeve.color.set(ump ? 0xe5e7eb : a.col || '#2563eb'); M.pants.color.set(ump ? 0x222a38 : 0xeef0f3); M.skin.color.set(lk.skin || a.skin || '#c58c66'); M.hair.color.set(lk.hair || '#1b1b1b'); M.cap.color.set(a.col || '#f59e0b'); M.trim.color.set(ump ? 0x9ca3af : a.trim || '#ffffff');
       P.beard.visible = !!lk.beard; P.shades.visible = !!lk.shades; P.hair.visible = !lk.bald && !bat && !ump; P.cap.visible = !bat && !ump && !keep; P.brim.visible = P.cap.visible; P.helmet.visible = bat; P.guard.visible = bat; P.peak.visible = bat; P.grille.visible = bat; P.hat.visible = ump; P.bat.visible = bat;
       P.hair.visible = !lk.bald && !bat && !ump; if (keep) P.hair.visible = !lk.bald;
       ['L', 'R'].forEach(k => { P['pad' + k].visible = bat || keep; P['kn' + k].visible = bat || keep; });
@@ -151,6 +168,8 @@
       setBasis(P.pelvis, hipC.clone().sub(V(0, 0.04, 0)), r.clone().multiplyScalar(0.165 * build), V(0, 0.2, 0), f.clone().multiplyScalar(0.12));
       seg(P.neck, neck.clone().sub(upT.clone().multiplyScalar(0.02)), headPos.clone().sub(upT.clone().multiplyScalar(0.06)), 0.045);
       P.head.position.copy(headPos); P.head.rotation.set(0, (a.headYaw != null ? a.headYaw : yaw) - 0, 0); P.head.rotation.y = (a.headYaw != null ? a.headYaw : yaw); P.head.rotation.x = -lean * 0.4 + (ps.dejected ? 0.4 : 0);
+      setBasis(P.collar, neck.clone().sub(upT.clone().multiplyScalar(0.015)), r.clone().multiplyScalar(0.082), upT.clone().multiplyScalar(0.03), zT.clone().multiplyScalar(0.07));
+      setBasis(P.belt, hipC.clone().add(upT.clone().multiplyScalar(0.07)), r.clone().multiplyScalar(0.172 * build), upT.clone().multiplyScalar(0.04), zT.clone().multiplyScalar(0.128 * build));
       /* legs */
       const run = ps.legPhase || 0, amp = run ? 0.38 : 0, stance = a.stance || (bat ? (ps.crouch ? 0.15 : 0.22) : keep ? 0.2 : 0.14);
       const feet = {};
@@ -212,6 +231,10 @@
       /* ball */
       const b = info.ball; ballMesh.visible = !!b; ballShadow.visible = !!b;
       if (b) { ballMesh.position.set(tx(b.x), Math.max(0.08, b.y), b.z); ballMesh.rotation.x += 0.4; ballShadow.position.set(tx(b.x), 0.04, b.z); const s = 1 + b.y * 0.5; ballShadow.scale.set(s, s, 1); }
+      if (b) { if (lastBallY != null && lastBallY > 0.2 && b.y <= 0.13 && Math.abs(b.z - PL / 2) < PL / 2 + 1.5 && Math.abs(b.x) < 2) puff(tx(b.x), b.z, 7, false); lastBallY = b.y; } else lastBallY = null;
+      { const nw = (root.performance || Date).now(), dt = Math.min(0.1, (nw - lastNow) / 1000); lastNow = nw;
+        dust.forEach(sp => { const u = sp.userData; if (u.age >= 1) { sp.visible = false; return; } u.age += dt * 1.6; sp.position.x += u.vx * dt; sp.position.y += u.vy * dt; sp.position.z += u.vz * dt; sp.scale.setScalar(sp.scale.x + dt * 1.4); sp.material.opacity = Math.max(0, 0.5 * (1 - u.age)); });
+        for (let i = 0; i < 7; i++) spkPlace((Math.random() * SPK) | 0); spkGeo.attributes.position.needsUpdate = true; }
       (info.trail || []).forEach((q, i) => { if (!trail[i]) return; trail[i].visible = !!q; if (q) { trail[i].position.set(tx(q.x), Math.max(0.08, q.y), q.z); trail[i].scale.setScalar(0.9 - i * 0.08); trail[i].material.opacity = 0.32 - i * 0.035; } });
       for (let i = (info.trail || []).length; i < trail.length; i++) trail[i].visible = false;
       /* camera */

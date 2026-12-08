@@ -134,7 +134,7 @@ HUNW|WEF|Welsh Fire Women|#b91c1c|Sarah Bryce.K~Ella McCaughan.Bs~Rhianna Southb
       n.players.forEach(p => { byName[norm(p.name)] = p; });
     });
     /* Sri Lanka: rated a little higher so the side sits mid-table rather than near the bottom */
-    const FLATTEN = 0.5, ASSOC_PULL = 0.7;   // associates (NED, SCO, USA...) move 70% of the way to the Test-nation average, so they are clear underdogs but can still win
+    const FLATTEN = 0.7, ASSOC_PULL = 0.7;   // associates (NED, SCO, USA...) move 70% of the way to the Test-nation average, so they are clear underdogs but can still win
     const boost = { SL: [2, 3], RSA: [2, 2], NZL: [1, 1], PAK: [1, 1] };
     teams.forEach(t => { const b = boost[t.id]; if (b && t.cat === 'MEN') t.players.forEach(p => { p.bat = Math.min(92, p.bat + (p.bat >= 15 ? b[0] : 0)); p.bowl = Math.min(92, p.bowl + (p.bowl >= 25 ? b[1] : 0)); }); });
     // death-over specialists: the captain saves them for the last overs (and uses one or two early overs at most)

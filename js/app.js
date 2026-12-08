@@ -42,6 +42,30 @@
   }
   function saveXI(team, fmt, xi) { S.get().xi[team.id + ':' + fmt] = xi.map(p => p.id); S.save(); }
   function aiXI(team, fmt) { return E.autoPickXI(team.players, fmt); }
+  /* the real captains (Test / ODI / T20 where they differ), in order of preference; the first one in the XI is the default captain. The user can still pick anyone. Franchise and club teams use the top of the order. */
+  const CAPTAINS = {
+    IND: { t: ['Shubman Gill'], o: ['Shubman Gill', 'Rohit Sharma'], x: ['Suryakumar Yadav', 'Shubman Gill'] },
+    AUS: { t: ['Pat Cummins', 'Steve Smith'], o: ['Mitchell Marsh', 'Pat Cummins'], x: ['Mitchell Marsh', 'Pat Cummins'] },
+    ENG: { t: ['Ben Stokes'], o: ['Harry Brook', 'Jos Buttler'], x: ['Harry Brook', 'Jos Buttler'] },
+    RSA: { t: ['Temba Bavuma'], o: ['Temba Bavuma'], x: ['Aiden Markram', 'Temba Bavuma'] },
+    NZL: { t: ['Tom Latham', 'Kane Williamson'], o: ['Mitchell Santner', 'Tom Latham'], x: ['Mitchell Santner', 'Kane Williamson'] },
+    PAK: { t: ['Shan Masood'], o: ['Mohammad Rizwan'], x: ['Salman Ali Agha', 'Babar Azam'] },
+    SL: { t: ['Dhananjaya de Silva'], o: ['Charith Asalanka'], x: ['Charith Asalanka'] },
+    WI: { t: ['Roston Chase'], o: ['Shai Hope'], x: ['Shai Hope', 'Rovman Powell'] },
+    BAN: { t: ['Najmul Hossain Shanto'], o: ['Mehidy Hasan Miraz', 'Najmul Hossain Shanto'], x: ['Litton Das'] },
+    AFG: { t: ['Hashmatullah Shahidi'], o: ['Hashmatullah Shahidi'], x: ['Rashid Khan'] },
+    IRE: { t: ['Paul Stirling'], o: ['Paul Stirling', 'Andy Balbirnie'], x: ['Paul Stirling', 'Andy Balbirnie'] },
+    ZIM: { t: ['Craig Ervine'], o: ['Craig Ervine', 'Sikandar Raza'], x: ['Sikandar Raza', 'Craig Ervine'] },
+    W_INDW: { a: ['Harmanpreet Kaur'] }, W_AUSW: { a: ['Alyssa Healy', 'Tahlia McGrath'] }, W_ENGW: { a: ['Heather Knight', 'Nat Sciver-Brunt'] },
+    W_RSAW: { a: ['Laura Wolvaardt'] }, W_NZLW: { a: ['Sophie Devine', 'Amelia Kerr'] }, W_PAKW: { a: ['Fatima Sana'] }, W_SLW: { a: ['Chamari Athapaththu'] },
+    W_WIW: { a: ['Hayley Matthews'] }, W_BANW: { a: ['Nigar Sultana'] }, W_IREW: { a: ['Gaby Lewis'] }
+  };
+  function defaultCaptain(team, xi, fmt) {
+    const c = team && CAPTAINS[team.id], k = String(fmt || '').toUpperCase(), key = /TEST|4/.test(k) && !/T4/.test(k) ? 't' : /ODI|50/.test(k) ? 'o' : 'x';
+    const names = c ? (c[key] || c.a || c.x || []) : [], norm = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
+    for (const n of names) { const p = xi.find(q => norm(q.name) === norm(n)); if (p) return p; }
+    return xi[0] || null;
+  }
   /* every format key that exists or has records (includes custom-overs formats like X15) */
   function fmtKeys() {
     const ks = new Set(Object.keys(E.FORMATS).filter(k => !/^X\d+$/.test(k))), add = C => Object.values(C.players || {}).forEach(p => Object.keys(p.f).forEach(k => ks.add(k)));
@@ -111,7 +135,7 @@
     function xi() { return st.ids.map(id => o.team.players.find(p => p.id === id)).filter(Boolean); }
     function draw() {
       const sel = xi(), errs = E.validateXI(sel, o.fmt);
-      if (!st.cap || !st.ids.includes(st.cap)) st.cap = st.ids[0] || null;
+      if (!st.cap || !st.ids.includes(st.cap)) { const dc = defaultCaptain(o.team, sel, o.fmt); st.cap = dc ? dc.id : st.ids[0] || null; }
       const pool = o.team.players.filter(p => (st.role === 'ALL' || p.role === st.role) && p.name.toLowerCase().includes(st.q.toLowerCase()))
         .sort((a, b) => rating(b) - rating(a));
       el.innerHTML = `<div class="grid g2">
@@ -202,7 +226,7 @@
       }
       if (!(custom && custom.length === 11)) xi.sort((a, b) => (b.bat - (b.role === 'BWL' ? 30 : 0)) - (a.bat - (a.role === 'BWL' ? 30 : 0)));
       const oxi = aiXI(opp, FK);
-      const m = new E.Match({ format: FK, teamA: teamLite(me), teamB: teamLite(opp), xiA: xi, xiB: oxi, capA: xi[0], capB: oxi[0], pitch: AS.pitch, women: !!me.women, focus: { id: focus.id, all: team, bat: !prac || AS.pm !== 'bowl', bowl: !prac || AS.pm !== 'bat' }, practice: prac ? { unlimited: AS.pw === 'unl', mode: AS.pm || 'both' } : null, opening: custom && AS.open ? [AS.open, null] : null });
+      const m = new E.Match({ format: FK, teamA: teamLite(me), teamB: teamLite(opp), xiA: xi, xiB: oxi, capA: defaultCaptain(me, xi, FK), capB: defaultCaptain(opp, oxi, FK), pitch: AS.pitch, women: !!me.women, focus: { id: focus.id, all: team, bat: !prac || AS.pm !== 'bowl', bowl: !prac || AS.pm !== 'bat' }, practice: prac ? { unlimited: AS.pw === 'unl', mode: AS.pm || 'both' } : null, opening: custom && AS.open ? [AS.open, null] : null });
       arcadeLive(m, { format: FK, practice: prac, tag: (prac ? 'Practice · ' : team ? 'Team mode · ' : 'Player mode · ') + focus.name, back: '#arcade', teams: [me, opp] }, focus);
     };
   }
@@ -332,7 +356,7 @@
     if (me.players.length < 11 || opp.players.length < 11) { $('#pk').innerHTML = '<div class="card err">Both teams need at least 11 players (add players in Teams &amp; Data).</div>'; return; }
     picker($('#pk'), { team: me, fmt: FK, title: 'Your XI (batting order)', onStart: (xi, cap, opening, death) => {
       const oxi = aiXI(opp, FK);
-      openMatch({ opening, death, format: FK, pitch: PS.pitch, women: !!me.women, teams: [me, opp], xis: [xi, oxi], caps: [cap, oxi[0]], tag: 'Friendly', back: '#play' });
+      openMatch({ opening, death, format: FK, pitch: PS.pitch, women: !!me.women, teams: [me, opp], xis: [xi, oxi], caps: [cap, defaultCaptain(opp, oxi, FK)], tag: 'Friendly', back: '#play' });
     } });
   }
 
@@ -770,7 +794,7 @@
     const sqT = T.squad && T.squad.length ? Object.assign({}, meT, { players: meT.players.filter(p => T.squad.includes(p.id)) }) : meT;
     picker($('#pk'), { team: sqT, fmt: T.format, title: 'Your XI (from your tournament squad of ' + sqT.players.length + ')', onStart: (xi, cap, opening, death) => {
       const oxi = aiXI(opp, T.format);
-      openMatch({ opening, death, format: T.format, women: !!meT.women, pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], teams: [meT, opp], xis: [xi, oxi], caps: [cap, oxi[0]], tag: T.name + ' · ' + stageName(f.stage), tournament: T.id, back: '#tournaments/' + T.id,
+      openMatch({ opening, death, format: T.format, women: !!meT.women, pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], teams: [meT, opp], xis: [xi, oxi], caps: [cap, defaultCaptain(opp, oxi, T.format)], tag: T.name + ' · ' + stageName(f.stage), tournament: T.id, back: '#tournaments/' + T.id,
         onDone: m => {
           const ids = [T.me, oppId], w = m.winner == null ? null : ids[m.winner], me = sideOf(m, 0), op = sideOf(m, 1);
           f.res = { winner: w, text: (w ? tname(w) + ' won' : m.result.indexOf('drawn') >= 0 ? 'Drawn' : 'Tied') + ' · ' + m.result, a: meFirst ? me : op, b: meFirst ? op : me };

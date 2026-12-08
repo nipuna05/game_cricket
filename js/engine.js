@@ -370,6 +370,7 @@
       }
       /* ODI bowling plan inputs */
       const odiPlan = !f.test && !inn.superOver && f.overs >= 40 && over >= f.pp;
+      const fewMains = mains <= 4;
       let holdUntil = 40, breakMode = false, mains4 = [], pace2 = [];
       if (odiPlan) {
         const bl = inn.maxBalls - inn.balls, need = inn.target ? inn.target - inn.runs : 0, rrr = inn.target ? need / Math.max(1, bl) * 6 : 0;
@@ -416,10 +417,12 @@
         if (!f.test && !crit) { const q2 = f.maxBowler - bb / 6, lf = f.overs - over; if (altMain && lf > (f.overs >= 40 ? 8 : 4) && frontline3.includes(p.id) && q2 <= (f.overs >= 40 ? 2 : 1)) s -= 30; }
         /* ODI plan: the lead main bowler gets 7 overs before the death, the other three main bowlers are kept (about 5 each) for after over 40 -- or until the last 5 overs when the game is tight.
            When the batting side is collapsing or a partnership will not break, the two main pace bowlers carry on up to 9 overs each. */
+        /* a side with only 4 (or fewer) real bowlers shares the middle overs with its part-timers so the main bowlers still have overs for the finish */
+        if (odiPlan && !crit && fewMains && partTimer(p) && over < holdUntil && ptUsed < ptAllowed && bb / 6 < 3 && !breakMode) s += 34;
         if (odiPlan && !crit && !partTimer(p)) {
           const od = bb / 6, isPace2 = pace2.includes(p.id);
           if (breakMode && isPace2) { s += od < 9 ? 22 : -40; }
-          else if (over < holdUntil) { const cap = p.type === 's' ? 99 : pace2.includes(p.id) ? 8 : mains4.includes(p.id) ? 6 : 99; if (od >= cap) s -= 80; }   // spinners may finish their 10 in the middle; the two main pacemen get 8 before the death and keep 2 for the end
+          else if (over < holdUntil) { const cap = p.type === 's' && !fewMains ? 99 : pace2.includes(p.id) ? 8 : mains4.includes(p.id) ? 6 : 99; if (od >= cap) s -= 80; }   // spinners may finish their 10 in the middle; the two main pacemen get 8 before the death and keep 2 for the end
         }
         if (crit) s = this.bowlEff(inn, p) + (this.r() - 0.5) * 3 + clamp((p.bowl - 60) * 0.6, -12, 14) - (partTimer(p) ? 30 : 0) + (p.death ? 8 : 0) + (left <= 3 ? (p.type === 'f' ? 5 : p.type === 's' ? -9 : 0) : 0);   // last 3 overs: pace and yorkers, not spin
         if (s > bs) { bs = s; best = p; }

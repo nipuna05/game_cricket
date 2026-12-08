@@ -104,9 +104,30 @@
       <div class="row" style="margin-top:6px"><select id="${selId}">${['MEN', 'WOMEN', 'FRANCHISE', 'WFRANCHISE', 'CLUB'].map(k => `<option value="${k}" ${k === cat ? 'selected' : ''}>${esc(CATS[k])}</option>`).join('')}</select></div>
       <table style="margin-top:8px"><tr><th>#</th><th class="l">Team</th><th>Rating</th><th>Since start</th></tr>${l.slice().sort((a, b) => ratingOf(b.id) - ratingOf(a.id)).map((t, i) => { const d = Math.round(ratingOf(t.id) - base(t.id)); return `<tr><td>${i + 1}</td><td class="l">${esc(t.name)}</td><td><b>${Math.round(ratingOf(t.id))}</b></td><td class="${d > 0 ? 'ok' : d < 0 ? 'err' : 'mut'}">${d > 0 ? '+' : ''}${d}</td></tr>`; }).join('')}</table></div>`;
   }
+  /* player ratings: the game rating, moved by results across the career and every tournament (batting: average and strike rate; bowling: average and economy), more weight as innings pile up */
+  function playerRanks(cat, fmt) {
+    const sums = {}; ['ALL'].concat(S.get().tournaments.map(t => t.id)).forEach(sc => S.aggregate(fmt || 'ALL', sc).forEach(a => { const x = sums[a.id] || (sums[a.id] = { inn: 0, no: 0, runs: 0, balls: 0, bb: 0, br: 0, w: 0 }); ['inn', 'no', 'runs', 'balls', 'bb', 'br', 'w'].forEach(k => x[k] += a[k] || 0); }));
+    const seen = new Map(); teamList().filter(t => t.cat === cat && t.id.indexOf('DREAM') !== 0 && !t.gen && !t.custom).forEach(t => t.players.forEach(p => { if (!seen.has(p.id)) seen.set(p.id, { p, team: t }); }));
+    const clampv = (v, a, b) => Math.max(a, Math.min(b, v));
+    return [...seen.values()].map(({ p, team }) => {
+      const x = sums[p.id] || { inn: 0, no: 0, runs: 0, balls: 0, bb: 0, br: 0, w: 0 }, outs = x.inn - x.no, avg = outs > 0 ? x.runs / outs : x.inn ? x.runs : null, sr = x.balls ? x.runs / x.balls * 100 : null;
+      const wb = Math.min(1, x.inn / 12), bat = Math.round(p.bat * 10 + (avg == null ? 0 : clampv((avg - 35) * 2.5 + ((sr || 90) - 90) * 0.6, -70, 90) * wb));
+      const wo = Math.min(1, x.bb / 120), bavg = x.w ? x.br / x.w : null, econ = x.bb ? x.br / (x.bb / 6) : null, bowl = Math.round(p.bowl * 10 + (econ == null ? 0 : clampv(((bavg == null ? 40 : bavg) < 60 ? (32 - (bavg == null ? 40 : bavg)) * 2.5 : -70) + (6.2 - econ) * 20, -70, 90) * wo));
+      return { p, team, bat, bowl, ar: p.role === 'AR' ? Math.round((bat + bowl) / 2) : 0, bbase: p.bat * 10, wbase: p.bowl * 10, abase: p.role === 'AR' ? Math.round((p.bat + p.bowl) * 5) : 0 };
+    });
+  }
+  function playerRankCard(tabId) {
+    const cat = rankings.cat || 'MEN', kind = (playerRankCard.kind = playerRankCard.kind || 'bat'), rows = playerRanks(cat, RC.fmt);
+    const key = kind === 'bat' ? 'bat' : kind === 'bowl' ? 'bowl' : 'ar', base = kind === 'bat' ? 'bbase' : kind === 'bowl' ? 'wbase' : 'abase';
+    const list = rows.filter(x => kind === 'bat' ? x.p.role !== 'BWL' || x.p.bat >= 45 : kind === 'bowl' ? x.p.role !== 'BAT' && x.p.role !== 'WK' && x.p.bowl >= 40 : x.p.role === 'AR').sort((a, b) => b[key] - a[key]).slice(0, 25);
+    return `<div class="card" id="${tabId}"><h2>Player rankings</h2><div class="small mut">${esc(CATS[cat])} · ${RC.fmt === 'ALL' ? 'all formats' : E.FORMATS[RC.fmt].name}. Start from each player's game rating and move with real results in this game (career and every tournament).</div>
+      <div class="tabs" style="margin-top:6px">${[['bat', 'Batting'], ['bowl', 'Bowling'], ['ar', 'All-rounders']].map(([k, n]) => `<button class="${k === kind ? 'on' : ''}" data-prk="${k}">${n}</button>`).join('')}</div>
+      <table><tr><th>#</th><th class="l">Player</th><th>Rating</th><th>Since start</th></tr>${list.map((x, i) => { const d = x[key] - x[base]; return `<tr><td>${i + 1}</td><td class="l">${esc(x.p.name)} <span class="mut small">${esc(x.team.name)}</span></td><td><b>${x[key]}</b></td><td class="${d > 0 ? 'ok' : d < 0 ? 'err' : 'mut'}">${d > 0 ? '+' : ''}${d}</td></tr>`; }).join('')}</table></div>`;
+  }
   function rankings() {
-    view.innerHTML = `<h1>Team rankings</h1>${ratingsCard('rk')}`;
+    view.innerHTML = `<h1>Team &amp; player rankings</h1>${ratingsCard('rk')}${playerRankCard('prk')}`;
     $('#rk').onchange = e => { rankings.cat = e.target.value; rankings(); };
+    view.querySelectorAll('[data-prk]').forEach(b => b.onclick = () => { playerRankCard.kind = b.dataset.prk; rankings(); });
   }
   const pages = { home, world, play, arcade, tournaments, players, records, manage, builder, rankings };
   function route() {
@@ -138,7 +159,7 @@
       <div class="card"><h2>Shared records &amp; data</h2>
         <p><b>Records</b>: every ball in either game updates career stats, team records and scorecards, saved in your browser. <b>Players</b>: click a player for records per format and tournament. <b>Teams &amp; Data</b>: add any other team or player.</p>
         <p class="mut">${Object.keys(st.players).length} players have stats · ${st.matches.length} matches saved.</p>
-        <div class="row"><a href="#players"><button>Players</button></a><a href="#records"><button>Records</button></a><a href="#manage"><button>Teams &amp; Data</button></a><a href="#builder"><button>Team builder</button></a><a href="#rankings"><button>Team rankings</button></a></div></div>
+        <div class="row"><a href="#players"><button>Players</button></a><a href="#records"><button>Records</button></a><a href="#manage"><button>Teams &amp; Data</button></a><a href="#builder"><button>Team builder</button></a><a href="#rankings"><button>Team &amp; player rankings</button></a></div></div>
       <div class="card"><h2>Rules enforced</h2><table class="small">
         <tr><th class="l">Format</th><th>Overs</th><th>Max/bowler</th><th>Powerplay</th></tr>
         <tr><td>T10 (leagues only)</td><td>10</td><td>2</td><td>3 overs</td></tr>
@@ -1005,7 +1026,7 @@
       </div>
       <div class="card"><h2>Team records</h2><table><tr><th>Team</th><th>P</th><th>W</th><th>L</th><th>T</th><th>D</th><th>Win %</th><th>Highest</th><th>Lowest (all out)</th></tr>
       ${tm.map(t => `<tr><td>${esc(t.name)}</td><td>${t.p}</td><td>${t.w}</td><td>${t.l}</td><td>${t.t}</td><td>${t.d}</td><td>${t.p ? Math.round(t.w / t.p * 100) + '%' : '-'}</td><td>${t.hi}</td><td>${t.lo == null ? '-' : t.lo}</td></tr>`).join('') || '<tr><td class="mut">No matches yet</td></tr>'}</table></div>
-      ${ratingsCard('rkc')}
+      ${ratingsCard('rkc')}${playerRankCard('prkc')}
       <div class="card"><h2>Player records (everyone who has played)</h2><input id="rpq" placeholder="Search a player or team" value="${esc(RC.pq || '')}" style="width:100%;max-width:320px">
       <div class="list" style="max-height:420px;margin-top:8px"><table><tr><th class="l">Player</th><th>Inn</th><th>Runs</th><th>HS</th><th>Avg</th><th>SR</th><th>100/50</th><th>Wkts</th><th>BBI</th><th>Econ</th></tr>
       ${agg.filter(a => (a.inn > 0 || a.w > 0 || a.bb > 0) && (!RC.pq || (a.name + ' ' + a.nation).toLowerCase().includes(RC.pq.toLowerCase()))).sort((a, b) => b.runs - a.runs || b.w - a.w).slice(0, 80).map(a => `<tr><td class="l">${esc(a.name)} <span class="mut small">${esc(a.nation)}</span></td><td>${a.inn}</td><td><b>${a.runs}</b></td><td>${a.hs}${a.hsNo ? '*' : ''}</td><td>${a.avg == null ? '-' : f1(a.avg)}</td><td>${a.balls ? f1(a.sr, 1) : '-'}</td><td>${a.hun}/${a.fif}</td><td>${a.w}</td><td>${a.bbW ? a.bbW + '/' + a.bbR : '-'}</td><td>${a.econ == null ? '-' : f1(a.econ)}</td></tr>`).join('') || '<tr><td class="mut">No player records yet. Play or simulate a match.</td></tr>'}</table></div></div>
@@ -1013,6 +1034,7 @@
     view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { RC.fmt = b.dataset.f; records(); });
     $('#rsc').onchange = e => { RC.scope = e.target.value; records(); };
     $('#rkc').onchange = e => { rankings.cat = e.target.value; records(); };
+    view.querySelectorAll('[data-prk]').forEach(b => b.onclick = () => { playerRankCard.kind = b.dataset.prk; records(); });
     $('#rpq').oninput = e => { RC.pq = e.target.value; const pos = e.target.selectionStart; records(); const el = $('#rpq'); el.focus(); el.setSelectionRange(pos, pos); };
   }
 

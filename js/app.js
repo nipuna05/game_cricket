@@ -97,7 +97,14 @@
   const fmtOpts = (sel, list) => (list || Object.keys(E.FORMATS)).map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${k === 'CUSTOM' ? 'Custom overs…' : k === 'PRACTICE' ? 'Practice match (custom overs)' : E.FORMATS[k].name}</option>`).join('');
 
   /* ---------- router ---------- */
-  const pages = { home, world, play, arcade, tournaments, players, records, manage, builder };
+  function rankings() {
+    const cat = (rankings.cat = rankings.cat || 'MEN'), l = teamList().filter(t => t.cat === cat && t.id !== 'DREAM' && t.id !== 'DREAM_W' && !t.gen), base = id => { const t = teamById(id); return t ? baseRating(t) : 1500; };
+    view.innerHTML = `<h1>Team rankings</h1><div class="mut small">Ratings start from the strength of each squad and move after every match you play or simulate (Elo style). Tournaments such as the qualifier round seed teams from this table.</div>
+      <div class="card"><div class="row"><select id="rk">${['MEN', 'WOMEN', 'FRANCHISE', 'WFRANCHISE', 'CLUB'].map(k => `<option value="${k}" ${k === cat ? 'selected' : ''}>${esc(CATS[k])}</option>`).join('')}</select></div>
+      <table style="margin-top:8px"><tr><th>#</th><th class="l">Team</th><th>Rating</th><th>Since start</th></tr>${l.slice().sort((a, b) => ratingOf(b.id) - ratingOf(a.id)).map((t, i) => { const d = Math.round(ratingOf(t.id) - base(t.id)); return `<tr><td>${i + 1}</td><td class="l">${esc(t.name)}</td><td><b>${Math.round(ratingOf(t.id))}</b></td><td class="${d > 0 ? 'ok' : d < 0 ? 'err' : 'mut'}">${d > 0 ? '+' : ''}${d}</td></tr>`; }).join('')}</table></div>`;
+    $('#rk').onchange = e => { rankings.cat = e.target.value; rankings(); };
+  }
+  const pages = { home, world, play, arcade, tournaments, players, records, manage, builder, rankings };
   function route() {
     clearInterval(timer); timer = null;
     const p = (location.hash || '#home').slice(1).split('/')[0];
@@ -127,7 +134,7 @@
       <div class="card"><h2>Shared records &amp; data</h2>
         <p><b>Records</b>: every ball in either game updates career stats, team records and scorecards, saved in your browser. <b>Players</b>: click a player for records per format and tournament. <b>Teams &amp; Data</b>: add any other team or player.</p>
         <p class="mut">${Object.keys(st.players).length} players have stats · ${st.matches.length} matches saved.</p>
-        <div class="row"><a href="#players"><button>Players</button></a><a href="#records"><button>Records</button></a><a href="#manage"><button>Teams &amp; Data</button></a><a href="#builder"><button>Team builder</button></a></div></div>
+        <div class="row"><a href="#players"><button>Players</button></a><a href="#records"><button>Records</button></a><a href="#manage"><button>Teams &amp; Data</button></a><a href="#builder"><button>Team builder</button></a><a href="#rankings"><button>Team rankings</button></a></div></div>
       <div class="card"><h2>Rules enforced</h2><table class="small">
         <tr><th class="l">Format</th><th>Overs</th><th>Max/bowler</th><th>Powerplay</th></tr>
         <tr><td>T10 (leagues only)</td><td>10</td><td>2</td><td>3 overs</td></tr>
@@ -625,11 +632,21 @@
   }
 
   /* ---------- tournaments (each keeps its own records) ---------- */
-  const TT = { league: 'League (round robin + play-offs)', groups: 'World Cup style (2 groups + semi-finals + final)', super6: 'Super 6 (13+ teams: 4 groups, top 3 go to two Super 6 groups, then semi-finals + final)', super8: 'Super 8 (12+ teams: 4 groups, top 2 go to two Super 8 groups of 4, then semi-finals + final)', qual8: 'Qualifier round for the final 8 (10+ teams: 2 groups, top 4 of each, then quarter-finals, semi-finals, final)', knockout: 'Knockout (single elimination)', series: 'Bilateral series / Championship (2 teams)' };
+  const TT = { league: 'League (round robin + play-offs)', groups: 'World Cup style (2 groups + semi-finals + final)', super6: 'Super 6 (13+ teams: 4 groups, top 3 go to two Super 6 groups, then semi-finals + final)', super8: 'Super 8 (12+ teams: 4 groups, top 2 go to two Super 8 groups of 4, then semi-finals + final)', qual8: 'Qualifier round for the final 8 (10+ teams: the top 6 by rating qualify directly, the rest play a qualifier round for the last 2 places, then quarter-finals, semi-finals, final)', knockout: 'Knockout (single elimination)', series: 'Bilateral series / Championship (2 teams)' };
   const tfmt = (type, cat) => ['T10'].concat(CATFMT[cat]).filter(k => !(E.FORMATS[k].test && (type === 'groups' || type === 'super6' || type === 'super8' || type === 'qual8' || type === 'knockout'))).concat('CUSTOM');
   const TS = { comp: false, pool: { S: true, A: false, U: false }, squad: null, ov: 15, name: '', cat: 'MEN', type: 'league', format: 'T20', teams: null, me: '', n: 3, career: false };
   const stageName = s => ({ L: 'League', S6: 'Super 6', S8: 'Super 8', SF: 'Semi-final', F: 'Final', QF: 'Quarter-final' }[s] || s);
   const tname = id => (teamById(id) || { name: id }).name;
+  /* team ratings (Elo style): start from the strength of the playing squad, then move after every recorded match; used to seed tournaments and shown on #rankings */
+  const teamStr = t => { const v = t.players.map(p => p.role === 'BWL' ? p.bowl : p.role === 'AR' ? (p.bat + p.bowl) / 2 + 8 : p.bat).sort((x, y) => y - x).slice(0, 11); return v.length ? v.reduce((x, y) => x + y, 0) / v.length : 0; };
+  const baseRating = t => Math.round(1500 + (teamStr(t) - 70) * 30);
+  const ratingOf = id => { const e = S.get().elo || {}; if (e[id] != null) return e[id]; const t = teamById(id); return t ? baseRating(t) : 1500; };
+  function eloUpdate(m) {
+    if (!m || m.winner === undefined || !m.teams || m.teams.length < 2) return; const st = S.get(); st.elo = st.elo || {};
+    const a = m.teams[0].id, b = m.teams[1].id; if (!a || !b || a === b) return; const ra = ratingOf(a), rb = ratingOf(b), sa = m.winner == null ? 0.5 : m.winner === 0 ? 1 : 0, ea = 1 / (1 + Math.pow(10, (rb - ra) / 400));
+    st.elo[a] = Math.round((ra + 24 * (sa - ea)) * 10) / 10; st.elo[b] = Math.round((rb + 24 * ((1 - sa) - (1 - ea))) * 10) / 10; S.save();
+  }
+  { const rm = S.recordMatch; S.recordMatch = function (m) { const x = rm.apply(this, arguments); try { eloUpdate(m); } catch (e) { } return x; }; }
   function tournaments() {
     const sub = (location.hash.split('/')[1] || '');
     if (sub === 'new') return tourSetup();
@@ -720,7 +737,7 @@
       if (TS.type === 'series' && n !== 2) return err('A series needs exactly 2 teams.');
       if (TS.type === 'groups' && n < 6) return err('World Cup style needs at least 6 teams.');
       if (TS.type === 'super8' && n < 12) return err('Super 8 needs at least 12 teams (4 groups, top 2 of each go through).');
-      if (TS.type === 'qual8' && n < 10) return err('The qualifier round needs at least 10 teams (2 groups, top 4 of each reach the final 8).');
+      if (TS.type === 'qual8' && n < 10) return err('The qualifier round needs at least 10 teams (6 qualify directly by rating, at least 4 play the qualifier round).');
       if (TS.type === 'super6' && n < 13) return err('Super 6 needs more than 12 teams (4 groups, top 3 of each go through).');
       if (TS.type === 'league' && n < 3) return err('A league needs at least 3 teams.');
       if (n < 2) return err('Pick at least 2 teams.');
@@ -765,7 +782,10 @@
   function buildFixtures(T) {
     if (T.type === 'league') T.fixtures = rr(T.teamIds);
     else if (T.type === 'groups') { const s = shuffle(T.teamIds); T.groups = { A: [], B: [] }; s.forEach((id, i) => T.groups[i % 2 ? 'B' : 'A'].push(id)); T.fixtures = rr(T.groups.A, 'A').concat(rr(T.groups.B, 'B')); }
-    else if (T.type === 'qual8') { const s = shuffle(T.teamIds); T.groups = { A: [], B: [] }; s.forEach((id, i) => T.groups[i % 2 ? 'B' : 'A'].push(id)); T.fixtures = rr(T.groups.A, 'A').concat(rr(T.groups.B, 'B')); }
+    else if (T.type === 'qual8') {   // the top 6 by rating qualify directly; everyone else plays the qualifier round (2 groups, snake-seeded by rating, group winners take the last 2 places)
+      const sorted = T.teamIds.slice().sort((x, y) => ratingOf(y) - ratingOf(x)); T.direct = sorted.slice(0, 6); T.ratings = {}; sorted.forEach(id => T.ratings[id] = Math.round(ratingOf(id)));
+      T.groups = { A: [], B: [] }; sorted.slice(6).forEach((id, i) => T.groups[[0, 1, 1, 0][i % 4] ? 'B' : 'A'].push(id)); T.fixtures = rr(T.groups.A, 'A').concat(rr(T.groups.B, 'B'));
+    }
     else if (T.type === 'super6' || T.type === 'super8') { const s = shuffle(T.teamIds); T.groups = { A: [], B: [], C: [], D: [] }; const K = ['A', 'B', 'C', 'D']; s.forEach((id, i) => T.groups[K[i % 4]].push(id)); T.fixtures = [].concat(...K.map(k => rr(T.groups[k], k))); }
     else if (T.type === 'knockout') {
       const s = shuffle(T.teamIds); let p = 1; while (p < s.length) p *= 2;
@@ -804,8 +824,9 @@
       if (done('F').length) { T.champion = win(done('F')[0]); T.done = true; return; }
       if (done('SF').length === 2) { const [a, b] = done('SF'); fx.push({ a: win(a), b: win(b), stage: 'F', res: null }); return; }
       if (done('QF').length === 4) { const q = done('QF').map(win); fx.push({ a: q[0], b: q[1], stage: 'SF', res: null }, { a: q[2], b: q[3], stage: 'SF', res: null }); return; }
-      const A = standings(T, T.groups.A, 'A').map(x => x.id), B = standings(T, T.groups.B, 'B').map(x => x.id);
-      fx.push({ a: A[0], b: B[3], stage: 'QF', res: null }, { a: B[1], b: A[2], stage: 'QF', res: null }, { a: B[0], b: A[3], stage: 'QF', res: null }, { a: A[1], b: B[2], stage: 'QF', res: null }); return;
+      const A = standings(T, T.groups.A, 'A')[0].id, B = standings(T, T.groups.B, 'B')[0].id, qs = [A, B].sort((x, y) => (T.ratings[y] || 0) - (T.ratings[x] || 0)), sd = T.direct.concat(qs);   // seeds 1-6 direct, 7-8 the qualifiers
+      T.final8 = sd;
+      fx.push({ a: sd[0], b: sd[7], stage: 'QF', res: null }, { a: sd[3], b: sd[4], stage: 'QF', res: null }, { a: sd[1], b: sd[6], stage: 'QF', res: null }, { a: sd[2], b: sd[5], stage: 'QF', res: null }); return;
     }
     if (T.type === 'super6' || T.type === 'super8') {
       const SS = T.type === 'super6' ? 'S6' : 'S8', topN = T.type === 'super6' ? 3 : 2;
@@ -837,7 +858,7 @@
     const test = E.FORMATS[T.format].test;
     const table = (title, ids, group, stage) => `<div class="card"><h2>${title}</h2><table><tr><th>#</th><th class="l">Team</th><th>P</th><th>W</th><th>L</th>${test ? '<th>D</th>' : '<th>NRR</th>'}<th>Pts</th></tr>
       ${standings(T, ids, group, stage).map((x, i) => `<tr class="${x.id === T.me ? 'me' : ''}"><td>${i + 1}</td><td class="l">${esc(tname(x.id))}</td><td>${x.p}</td><td>${x.w}</td><td>${x.l}</td>${test ? '<td>' + x.d + '</td>' : '<td>' + (x.nrr >= 0 ? '+' : '') + f1(x.nrr) + '</td>'}<td><b>${x.pts}</b></td></tr>`).join('')}</table></div>`;
-    const tables = T.type === 'league' ? table('Points table', T.teamIds) : T.type === 'groups' ? table('Group A', T.groups.A, 'A') + table('Group B', T.groups.B, 'B') : T.type === 'qual8' ? table('Qualifier group A', T.groups.A, 'A') + table('Qualifier group B', T.groups.B, 'B') : T.type === 'super6' || T.type === 'super8' ? (T.super6 ? ['X', 'Y'].map(k => table((T.type === 'super6' ? 'Super 6' : 'Super 8') + ' · Group ' + k, T.super6[k], k, T.type === 'super6' ? 'S6' : 'S8')).join('') : '') + ['A', 'B', 'C', 'D'].map(k => table('Group ' + k, T.groups[k], k)).join('') : '';
+    const tables = T.type === 'league' ? table('Points table', T.teamIds) : T.type === 'groups' ? table('Group A', T.groups.A, 'A') + table('Group B', T.groups.B, 'B') : T.type === 'qual8' ? `<div class="card"><h2>Qualified directly (top 6 by rating)</h2><table><tr><th>#</th><th class="l">Team</th><th>Rating</th></tr>${(T.direct || []).map((id, i) => `<tr class="${id === T.me ? 'me' : ''}"><td>${i + 1}</td><td class="l">${esc(tname(id))}</td><td>${(T.ratings || {})[id] || ''}</td></tr>`).join('')}</table><div class="small mut" style="margin-top:6px">The winners of the two qualifier groups take the last 2 of the final 8.${T.final8 ? ' Final 8: ' + T.final8.map(id => esc(tname(id))).join(', ') + '.' : ''}</div></div>` + table('Qualifier round · group A', T.groups.A, 'A') + table('Qualifier round · group B', T.groups.B, 'B') : T.type === 'super6' || T.type === 'super8' ? (T.super6 ? ['X', 'Y'].map(k => table((T.type === 'super6' ? 'Super 6' : 'Super 8') + ' · Group ' + k, T.super6[k], k, T.type === 'super6' ? 'S6' : 'S8')).join('') : '') + ['A', 'B', 'C', 'D'].map(k => table('Group ' + k, T.groups[k], k)).join('') : '';
     view.innerHTML = `<h1>${esc(T.name)} <span class="tag">${E.FORMATS[T.format].name}</span></h1><div class="mut small">${esc(TT[T.type])} · Records of this tournament are stored separately${T.career ? ' (also counted in career records)' : ''}.${T.companion ? ' A-team companion: <a href="#tournaments/' + T.companion + '">open it</a> (played in step with this one).' : ''}${T.parent ? ' Played alongside <a href="#tournaments/' + T.parent + '">' + esc((S.tournament(T.parent) || {}).name || 'the main tournament') + '</a>.' : ''}</div>
       ${T.done ? `<div class="banner">${T.champion ? '🏆 ' + esc(tname(T.champion)) + (T.type === 'series' ? ' win the series (' + esc(T.summary) + ')' : ' are the champions!') : 'Series drawn (' + esc(T.summary) + ')'}</div>` : ''}
       ${T.done && T.awards && T.awards.length ? awardsHTML(T.awards, 'Tournament awards') : ''}

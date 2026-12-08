@@ -237,7 +237,7 @@ HUNW|WEF|Welsh Fire Women|#b91c1c|Sarah Bryce.K~Ella McCaughan.Bs~Rhianna Southb
           const j = jit(par.id + k + nm, 5) * spread, role = ROLE[r];
           const bat = role === 'BWL' ? 12 + Math.abs(jit(nm, 3)) : role === 'AR' ? base - 4 + j : role === 'WK' ? base - 2 + j : base + 2 + j - i * 0.6;
           const bowl = role === 'BWL' ? base + 3 + j : role === 'AR' ? base - 2 + j : role === 'BAT' ? (ty ? 22 : 0) : 0;
-          const p = { id: par.id + '_' + k + '_' + (i + 1), name: nm, nation: par.id, role, bat: Math.max(8, Math.round(bat)), bowl: Math.max(0, Math.round(bowl)), type: role === 'WK' ? '' : ty, gen: true, pool: k };
+          const p = { id: par.id + '_' + k + '_' + (i + 1), name: nm, nation: par.id, role, bat: Math.max(8, Math.round(bat)), bowl: role === 'BWL' || role === 'AR' ? Math.max(48, Math.round(bowl)) : Math.max(0, Math.round(bowl)), type: role === 'WK' ? '' : ty, gen: true, pool: k };
           if (role === 'WK') p.keeper = true;
           return p;
         });

@@ -3,8 +3,8 @@
 (function (root) {
   const FORMATS0 = {
     T10:  { key: 'T10',  name: 'T10',  overs: 10, maxBowler: 2,  pp: 3,  par: 10,  wk: 0.046, leagueOnly: true },
-    T20:  { key: 'T20',  name: 'T20',  overs: 20, maxBowler: 4,  pp: 6,  par: 8.2, wk: 0.046 },
-    ODI:  { key: 'ODI',  name: 'ODI',  overs: 50, maxBowler: 10, pp: 10, par: 5.8, wk: 0.022 },
+    T20:  { key: 'T20',  name: 'T20',  overs: 20, maxBowler: 4,  pp: 6,  par: 8.2, wk: 0.029 },
+    ODI:  { key: 'ODI',  name: 'ODI',  overs: 50, maxBowler: 10, pp: 10, par: 5.8, wk: 0.0145 },
     CLUB: { key: 'CLUB', name: 'Club (30 overs)', overs: 30, maxBowler: 6, pp: 0, par: 5.2, wk: 0.040, club: true },
     TEST: { key: 'TEST', name: 'Test (5 days)', overs: null, test: true, dayOvers: 90, days: 5, wk: 0.0120 },
     TEST4: { key: 'TEST4', name: "4-day match (first-class / Women's Test)", overs: null, test: true, dayOvers: 90, days: 4, wk: 0.0130 }
@@ -221,10 +221,10 @@
     /* effective ratings */
     batEff(inn, b) {
       const eye = Math.min(1, b.balls / (this.fmt.test ? 30 : 12));
-      let v = b.p.bat - (this.fmt.test ? 8 : this.fmt.key === 'ODI' ? 5 : 3) * (1 - eye) + this.swing[inn.bi] + (this.fmt.test ? 0 : this.fmt.key === "ODI" ? 11 : 9);   // re-centres scoring now that AI XIs carry a full bowling attack
+      let v = b.p.bat - (this.fmt.test ? 8 : this.fmt.key === 'ODI' ? 5 : 3) * (1 - eye) + this.swing[inn.bi] + (this.fmt.test ? 0 : this.fmt.key === "ODI" ? 3 : this.fmt.key === "T20" ? 0 : 9);   // re-centres scoring now that AI XIs carry a full bowling attack
       if (inn.target && !this.fmt.test && !inn.superOver) {   // chasing pressure: a required rate far above par drags the batters down
         const bl = Math.max(1, inn.maxBalls - inn.balls), rrr = (inn.target - inn.runs) / bl * 6;
-        let pr = clamp((rrr - this.fmt.par * 1.15) * 3.2, 0, 16);
+        let pr = clamp((rrr - this.fmt.par * 1.15) * (this.fmt.key === 'ODI' ? 5 : 3.2), 0, this.fmt.key === 'ODI' ? 22 : 16);
         if (this.teams[inn.bi].volatile) pr *= this.hot[inn.bi] ? 0 : 0.5;
         v -= pr;
       }
@@ -452,7 +452,8 @@
       if (!extraKind || extraKind === 'nb') {
         // run / wicket outcome off the bat
         const rbOn = !f.test && inn._rbBowler === bp.id && inn._rbOver != null && Math.floor(inn.balls / 6) - inn._rbOver <= 1;   // batters out of rhythm against the change: mishits
-        const pw0 = (rbOn ? 1.3 : 1) * f.wk * this.wkMult * (0.7 + 0.75 * intent) * Math.exp(-2.1 * q) * (1 + 0.9 * Math.max(0, 1 - st.balls / 12));
+        const tailK = !f.test && sp.bat < 30 ? 0.72 : 1;   // specialist bowlers at the end dig in rather than swing, so the tail lasts a bit longer
+        const pw0 = tailK * (rbOn ? 1.3 : 1) * f.wk * this.wkMult * (0.7 + 0.75 * intent) * Math.exp(-2.1 * q) * (1 + 0.9 * Math.max(0, 1 - st.balls / 12));
         /* collapses feed on themselves in the model (new batters, tail); real sides steady after a clutch of wickets, so the chance eases when several fell recently */
         const recent = (inn._wkBalls || []).filter(x => inn.balls - x < 18).length;
         const brake = f.test ? 1 : recent >= 4 ? 0.5 : recent === 3 ? 0.68 : recent === 2 ? 0.86 : 1;

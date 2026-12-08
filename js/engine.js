@@ -142,7 +142,7 @@
       this.fielders = m.xi[1 - bi];
       this.keeper = this.fielders.find(p => p.role === 'WK') || this.fielders.find(p => p.keeper) || this.fielders[0];
       this.runs = 0; this.wkts = 0; this.balls = 0; this.ballsInOver = 0; this.legalInOver = 0;
-      this.extras = { w: 0, nb: 0, b: 0, lb: 0 };
+      this.extras = { w: 0, nb: 0, b: 0, lb: 0, pen: 0 };
       this.bat = {}; this.order.forEach(p => { this.bat[p.id] = { p, runs: 0, balls: 0, f4: 0, s6: 0, out: null, state: 'dnb' }; });
       this.striker = this.order[0].id; this.non = this.order[1].id; this.next = 2;
       this.bat[this.striker].state = 'in'; this.bat[this.non].state = 'in';
@@ -460,7 +460,8 @@
         this.beginOver(inn, null, null);
       }
       const bwl = inn.bowl[inn.cur], bp = bwl.p, st = inn.bat[inn.striker], sp = st.p;
-      const ev = { kind: 'ball', inn: inn.index, bowler: bp.name, batter: sp.name, runs: 0, text: '', wicket: false, extra: null, boundary: 0, over: overStr(inn.balls), legal: true };
+      const clockNote = inn._note || null; inn._note = null;
+      const ev = { kind: 'ball', stopClock: clockNote, inn: inn.index, bowler: bp.name, batter: sp.name, runs: 0, text: '', wicket: false, extra: null, boundary: 0, over: overStr(inn.balls), legal: true };
 
       const rr = this.r.bind(this);
       // manual choices only apply to the user's team; opposition settings come from the AI
@@ -876,6 +877,12 @@
       inn.cur = bw.id; inn.bouncers = 0;
       if (!inn.bowl[bw.id]) inn.bowl[bw.id] = { p: bw, balls: 0, runs: 0, wkts: 0, maidens: 0, w: 0, nb: 0 };
       inn._prev2 = inn._prev1; inn._prev1 = inn.overRuns || 0; inn.overRuns = 0; inn.overBalls = [];
+      /* stop clock (limited-overs): the fielding side must start the next over within 60 seconds; two warnings, then 5 penalty runs for every further breach */
+      if (!this.fmt.test && !inn.superOver && this.fmt.overs >= 6 && inn.balls > 0 && this.r() < 0.03) {
+        inn._clock = (inn._clock || 0) + 1; const fld = this.teams[1 - inn.bi].name, bat = this.teams[inn.bi].name;
+        if (inn._clock <= 2) inn._note = 'Stop clock: ' + fld + ' warned for taking too long to start the over (' + inn._clock + ' of 2 warnings)';
+        else { inn.runs += 5; inn.extras.pen = (inn.extras.pen || 0) + 5; inn._note = 'Stop clock: 5 penalty runs to ' + bat + ' (' + fld + ' were slow again)'; }
+      }
       const usr = !!(field && this.allowedFields(inn).indexOf(field) >= 0);
       inn.field = usr ? field : this.aiField(inn);
       inn.fieldAuto = !usr && !(this.control && this.control.field && this.userField && inn.fielders === this.xi[0] && inn.field === this.userField);

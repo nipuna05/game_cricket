@@ -310,7 +310,7 @@
         <div style="text-align:right" class="small">${inn.target ? 'Target ' + inn.target : ''}<br>${focus.all ? esc(sb.p.name) + ': ' + sb.runs + ' (' + sb.balls + ')' + (inn.cur && inn.bowl[inn.cur] ? ' · bowling ' + esc(inn.bowl[inn.cur].p.name) : '') : esc(focus.name) + ': ' + (m.cur.bi === 0 && pb ? pb.runs + ' (' + pb.balls + ')' : '')} ${!focus.all && fb ? ' · bowling ' + E.overStr(fb.balls) + '-' + fb.maidens + '-' + fb.runs + '-' + fb.wkts : ''}</div></div>`;
       $('#cm').innerHTML = comm.slice(-40).reverse().map(c => `<div class="${c.c}">${esc(c.t)}</div>`).join('');
     };
-    const push = ev => { if (!ev) return; if (ev.kind === 'ball') comm.push({ t: ev.over + ' ' + ev.text, c: ev.wicket ? 'w' : ev.boundary ? 'b' : '' }); if (ev.overEnd) comm.push({ t: ev.overSummary, c: 'o' }); if (ev.inningsEnd) comm.push({ t: 'Innings ended: ' + ev.inningsEnd, c: 'o' }); };
+    const push = ev => { if (!ev) return; if (ev.stopClock) comm.push({ t: '⏱ ' + ev.stopClock, c: 'o' }); if (ev.kind === 'ball') comm.push({ t: ev.over + ' ' + ev.text, c: ev.wicket ? 'w' : ev.boundary ? 'b' : '' }); if (ev.overEnd) comm.push({ t: ev.overSummary, c: 'o' }); if (ev.inningsEnd) comm.push({ t: 'Innings ended: ' + ev.inningsEnd, c: 'o' }); };
     $('#sk').onclick = () => { stopped = true; A.destroy(); let g = 0; while (!m.finished && g++ < 200000) push(m.step({ auto: true })); finish(m, o); };
     (async () => {
       let guard = 0;
@@ -489,7 +489,7 @@
       const bw = inn.bowl[inn.cur || inn.lastBowler];
       $('#board').innerHTML = `<div class="sb"><div><div class="sub">${esc(t.name)} ${inn.superOver ? '· SUPER OVER' : inn.label ? '· ' + inn.label : ''} · Innings ${inn.index + 1}</div>
         <div class="big">${inn.runs}/${inn.wkts} <span class="sub" style="font-size:16px">(${ov}${f.overs ? '/' + f.overs : ''} ov)</span></div></div>
-        <div style="text-align:right"><div class="sub">CRR ${f1(crr)} · Extras ${inn.extras.w + inn.extras.nb + inn.extras.b + inn.extras.lb}${inn.freeHit ? ' · <b class="ok">FREE HIT</b>' : ''}${inn.field ? ' · Field: ' + E.FIELDS[inn.field].name : ''}</div>
+        <div style="text-align:right"><div class="sub">CRR ${f1(crr)} · Extras ${inn.extras.w + inn.extras.nb + inn.extras.b + inn.extras.lb + (inn.extras.pen || 0)}${inn.freeHit ? ' · <b class="ok">FREE HIT</b>' : ''}${inn.field ? ' · Field: ' + E.FIELDS[inn.field].name : ''}</div>
         <div>${esc(info)}</div>${f.test ? `<div class="sub">Day ${m.day()}${m.rainByDay && m.rainByDay[m.day() - 1] ? ' · 🌧️ ' + m.rainByDay[m.day() - 1] + ' overs lost today' : ''} · ${m.teams[0].name} ${m.teamTotal(0)} / ${m.teams[1].name} ${m.teamTotal(1)}</div>` : ''}
         ${f.pp && Math.floor(inn.balls / 6) < f.pp && !inn.superOver ? '<div class="ok small">Powerplay</div>' : ''}</div></div>
         <div class="chips" style="margin-top:8px">${inn.overBalls.map(b => `<span class="chip ${b === 'W' ? 'W' : b === '4' ? 'c4' : b === '6' ? 'c6' : /w|N|b/i.test(b) ? 'x' : ''}">${esc(b)}</span>`).join('')}</div>`;
@@ -505,7 +505,7 @@
     }
     function push(ev) {
       if (!ev) return;
-      if (ev.kind === 'ball') comm.push({ t: ev.over + ' ' + ev.text, c: ev.wicket ? 'w' : ev.boundary ? 'b' : '' });
+      if (ev.stopClock) comm.push({ t: '⏱ ' + ev.stopClock, c: 'o' }); if (ev.kind === 'ball') comm.push({ t: ev.over + ' ' + ev.text, c: ev.wicket ? 'w' : ev.boundary ? 'b' : '' });
       if (ev.overEnd) comm.push({ t: ev.overSummary, c: 'o' });
       if (ev.inningsEnd) comm.push({ t: 'Innings ended: ' + ev.inningsEnd, c: 'o' });
       if (ev.stumps) { comm.push({ t: ev.stumps, c: 'o' }); stop(); }
@@ -562,7 +562,7 @@
     return card.map((c, i) => `<h3>${esc(c.team)} ${c.so ? '(Super Over)' : c.label ? '(' + esc(c.label) + ')' : ''} ${c.runs}/${c.wkts}${c.declared ? ' dec' : ''} (${E.overStr(c.balls)} ov)</h3>
       <table><tr><th>Batter</th><th class="l">Dismissal</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr>
       ${c.bat.map(b => `<tr><td>${esc(b.n)}</td><td class="l mut">${esc(b.o)}</td><td><b>${b.r}</b></td><td>${b.b}</td><td>${b.f}</td><td>${b.s}</td><td>${b.b ? f1(b.r / b.b * 100, 1) : '-'}</td></tr>`).join('')}
-      <tr><td>Extras</td><td class="l mut">w ${c.extras.w}, nb ${c.extras.nb}, b ${c.extras.b}, lb ${c.extras.lb}</td><td><b>${c.extras.w + c.extras.nb + c.extras.b + c.extras.lb}</b></td><td colspan="4"></td></tr></table>
+      <tr><td>Extras</td><td class="l mut">w ${c.extras.w}, nb ${c.extras.nb}, b ${c.extras.b}, lb ${c.extras.lb}${c.extras.pen ? ', pen ' + c.extras.pen : ''}</td><td><b>${c.extras.w + c.extras.nb + c.extras.b + c.extras.lb + (c.extras.pen || 0)}</b></td><td colspan="4"></td></tr></table>
       ${c.dnb.length ? `<div class="small mut">Did not bat: ${c.dnb.map(esc).join(', ')}</div>` : ''}
       <div class="small mut">Fall of wickets: ${c.fow.map(w => `${w.n}-${w.runs} (${esc(w.name)}, ${w.over})`).join(', ') || '-'}</div>
       <table style="margin-top:6px"><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Econ</th></tr>
@@ -576,7 +576,7 @@
     const sn = n => { const p = String(n || '').trim().split(/\s+/); return p.length > 1 ? p.slice(1).join(' ') : p[0] || ''; };
     const rows = card.map((c, i) => {
       const tb = c.bat.slice().sort((a, b) => b.r - a.r || a.b - b.b)[0], bb = c.bowl.slice().sort((a, b) => b.w - a.w || a.r - b.r)[0];
-      const ex = c.extras.w + c.extras.nb + c.extras.b + c.extras.lb, f4 = c.bat.reduce((s, b) => s + b.f, 0), s6 = c.bat.reduce((s, b) => s + b.s, 0);
+      const ex = c.extras.w + c.extras.nb + c.extras.b + c.extras.lb + (c.extras.pen || 0), f4 = c.bat.reduce((s, b) => s + b.f, 0), s6 = c.bat.reduce((s, b) => s + b.s, 0);
       return `<tr><td class="l"><b>${esc(c.team)}</b>${c.so ? ' <span class="mut small">(Super Over)</span>' : c.label ? ' <span class="mut small">(' + esc(c.label) + ')</span>' : m.fmt.test ? ' <span class="mut small">(inns ' + (card.filter((x, j) => j <= i && x.team === c.team).length) + ')</span>' : ''}</td>
         <td><b>${c.runs}/${c.wkts}${c.declared ? ' d' : ''}</b></td><td>${E.overStr(c.balls)}</td><td>${c.balls ? f1(c.runs / (c.balls / 6)) : '-'}</td><td>${f4}/${s6}</td><td>${ex}</td>
         <td class="l">${tb ? esc(sn(tb.n)) + ' <b>' + tb.r + '</b>' + (tb.o === 'not out' ? '*' : '') + ' (' + tb.b + ')' : '-'}</td><td class="l">${bb ? esc(sn(bb.n)) + ' <b>' + bb.w + '/' + bb.r + '</b>' : '-'}</td></tr>`;

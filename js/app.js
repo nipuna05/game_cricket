@@ -97,11 +97,15 @@
   const fmtOpts = (sel, list) => (list || Object.keys(E.FORMATS)).map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${k === 'CUSTOM' ? 'Custom overs…' : k === 'PRACTICE' ? 'Practice match (custom overs)' : E.FORMATS[k].name}</option>`).join('');
 
   /* ---------- router ---------- */
-  function rankings() {
+  /* the team ratings table (also used on the Records tab) */
+  function ratingsCard(selId) {
     const cat = (rankings.cat = rankings.cat || 'MEN'), l = teamList().filter(t => t.cat === cat && t.id !== 'DREAM' && t.id !== 'DREAM_W' && !t.gen), base = id => { const t = teamById(id); return t ? baseRating(t) : 1500; };
-    view.innerHTML = `<h1>Team rankings</h1><div class="mut small">Ratings start from the strength of each squad and move after every match you play or simulate (Elo style). Tournaments such as the qualifier round seed teams from this table.</div>
-      <div class="card"><div class="row"><select id="rk">${['MEN', 'WOMEN', 'FRANCHISE', 'WFRANCHISE', 'CLUB'].map(k => `<option value="${k}" ${k === cat ? 'selected' : ''}>${esc(CATS[k])}</option>`).join('')}</select></div>
+    return `<div class="card"><h2>Team ratings</h2><div class="small mut">Start from the strength of each squad and move after every match you play or simulate (Elo style). Tournaments such as the qualifier round seed teams from this table.</div>
+      <div class="row" style="margin-top:6px"><select id="${selId}">${['MEN', 'WOMEN', 'FRANCHISE', 'WFRANCHISE', 'CLUB'].map(k => `<option value="${k}" ${k === cat ? 'selected' : ''}>${esc(CATS[k])}</option>`).join('')}</select></div>
       <table style="margin-top:8px"><tr><th>#</th><th class="l">Team</th><th>Rating</th><th>Since start</th></tr>${l.slice().sort((a, b) => ratingOf(b.id) - ratingOf(a.id)).map((t, i) => { const d = Math.round(ratingOf(t.id) - base(t.id)); return `<tr><td>${i + 1}</td><td class="l">${esc(t.name)}</td><td><b>${Math.round(ratingOf(t.id))}</b></td><td class="${d > 0 ? 'ok' : d < 0 ? 'err' : 'mut'}">${d > 0 ? '+' : ''}${d}</td></tr>`; }).join('')}</table></div>`;
+  }
+  function rankings() {
+    view.innerHTML = `<h1>Team rankings</h1>${ratingsCard('rk')}`;
     $('#rk').onchange = e => { rankings.cat = e.target.value; rankings(); };
   }
   const pages = { home, world, play, arcade, tournaments, players, records, manage, builder, rankings };
@@ -999,11 +1003,17 @@
       ${board('Best economy (min 60 balls)', top(agg, 'econ', 8, a => a.bb >= 60 && a.econ != null, 'asc'), [['Econ', r => '<b>' + f1(r.econ) + '</b>'], ['Wkts', r => r.w]])}
       ${board('Most dismissals/catches', top(agg.map(a => Object.assign({}, a, { fld: a.c + a.st + a.ro })), 'fld', 8, a => a.fld > 0), [['Ct', r => r.c], ['St', r => r.st], ['RO', r => r.ro]])}
       </div>
-      <div class="card"><h2>Team records</h2><table><tr><th>Team</th><th>P</th><th>W</th><th>L</th><th>T</th><th>D</th><th>Highest</th><th>Lowest (all out)</th></tr>
-      ${tm.map(t => `<tr><td>${esc(t.name)}</td><td>${t.p}</td><td>${t.w}</td><td>${t.l}</td><td>${t.t}</td><td>${t.d}</td><td>${t.hi}</td><td>${t.lo == null ? '-' : t.lo}</td></tr>`).join('') || '<tr><td class="mut">No matches yet</td></tr>'}</table></div>
+      <div class="card"><h2>Team records</h2><table><tr><th>Team</th><th>P</th><th>W</th><th>L</th><th>T</th><th>D</th><th>Win %</th><th>Highest</th><th>Lowest (all out)</th></tr>
+      ${tm.map(t => `<tr><td>${esc(t.name)}</td><td>${t.p}</td><td>${t.w}</td><td>${t.l}</td><td>${t.t}</td><td>${t.d}</td><td>${t.p ? Math.round(t.w / t.p * 100) + '%' : '-'}</td><td>${t.hi}</td><td>${t.lo == null ? '-' : t.lo}</td></tr>`).join('') || '<tr><td class="mut">No matches yet</td></tr>'}</table></div>
+      ${ratingsCard('rkc')}
+      <div class="card"><h2>Player records (everyone who has played)</h2><input id="rpq" placeholder="Search a player or team" value="${esc(RC.pq || '')}" style="width:100%;max-width:320px">
+      <div class="list" style="max-height:420px;margin-top:8px"><table><tr><th class="l">Player</th><th>Inn</th><th>Runs</th><th>HS</th><th>Avg</th><th>SR</th><th>100/50</th><th>Wkts</th><th>BBI</th><th>Econ</th></tr>
+      ${agg.filter(a => (a.inn > 0 || a.w > 0 || a.bb > 0) && (!RC.pq || (a.name + ' ' + a.nation).toLowerCase().includes(RC.pq.toLowerCase()))).sort((a, b) => b.runs - a.runs || b.w - a.w).slice(0, 80).map(a => `<tr><td class="l">${esc(a.name)} <span class="mut small">${esc(a.nation)}</span></td><td>${a.inn}</td><td><b>${a.runs}</b></td><td>${a.hs}${a.hsNo ? '*' : ''}</td><td>${a.avg == null ? '-' : f1(a.avg)}</td><td>${a.balls ? f1(a.sr, 1) : '-'}</td><td>${a.hun}/${a.fif}</td><td>${a.w}</td><td>${a.bbW ? a.bbW + '/' + a.bbR : '-'}</td><td>${a.econ == null ? '-' : f1(a.econ)}</td></tr>`).join('') || '<tr><td class="mut">No player records yet. Play or simulate a match.</td></tr>'}</table></div></div>
       <h2>Match history</h2>${st.matches.filter(m => RC.fmt === 'ALL' || m.format === RC.fmt).slice(0, 40).map(m => `<details><summary><span class="tag">${m.format}</span> <b>${esc(m.teams[0])} v ${esc(m.teams[1])}</b> · ${esc(m.result)} ${m.tag ? '<span class="tag">' + esc(m.tag) + '</span>' : ''} <span class="mut small">${new Date(m.date).toLocaleString()}</span></summary><div>${cardHTML(m.card)}</div></details>`).join('') || '<div class="mut">Play a match to see scorecards here.</div>'}`;
     view.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { RC.fmt = b.dataset.f; records(); });
     $('#rsc').onchange = e => { RC.scope = e.target.value; records(); };
+    $('#rkc').onchange = e => { rankings.cat = e.target.value; records(); };
+    $('#rpq').oninput = e => { RC.pq = e.target.value; const pos = e.target.selectionStart; records(); const el = $('#rpq'); el.focus(); el.setSelectionRange(pos, pos); };
   }
 
   /* ---------- team builder: make any kind of side from the whole player pool ---------- */

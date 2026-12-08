@@ -228,6 +228,7 @@
       (info.actors || []).forEach(a => apply(figureFor(a.key), a, info.t));
       /* stumps (bowled: they fly) */
       sets.forEach((s, i) => { const hit = i === 0 ? info.stumpHit : null; s.st.forEach((m, j) => { if (hit != null) { m.position.set((j - 1) * 0.114 + (j - 1) * hit * 0.5, 0.355 - hit * 0.12 + Math.sin(hit * 3) * 0.1, -hit * (0.5 + j * 0.2)); m.rotation.set(hit * (1.5 + j), 0, (j - 1) * hit * 1.2); } else { m.position.set((j - 1) * 0.114, 0.355, 0); m.rotation.set(0, 0, 0); } }); s.bl.forEach((m, j) => { if (hit != null) { m.position.set((j ? 1 : -1) * (0.057 + hit * 0.7), 0.72 + Math.sin(Math.min(hit, 1) * 3.1) * 0.9, -hit * 1.4); m.rotation.set(hit * 6, 0, hit * 5); } else { m.position.set((j ? 1 : -1) * 0.057, 0.72, 0); m.rotation.set(0, 0, Math.PI / 2); } }); });
+      if (info.stumpHit != null && !(render._sh > 0)) puff(0, 0, 9, true); render._sh = info.stumpHit == null ? 0 : info.stumpHit + 0.001;
       /* ball */
       const b = info.ball; ballMesh.visible = !!b; ballShadow.visible = !!b;
       if (b) { ballMesh.position.set(tx(b.x), Math.max(0.08, b.y), b.z); ballMesh.rotation.x += 0.4; ballShadow.position.set(tx(b.x), 0.04, b.z); const s = 1 + b.y * 0.5; ballShadow.scale.set(s, s, 1); }

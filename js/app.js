@@ -852,6 +852,11 @@
       fx.push({ a: A[0], b: B[1], stage: 'SF', res: null }, { a: B[0], b: A[1], stage: 'SF', res: null });
     }
   }
+  /* the saved scorecard of a played fixture (found by id; older fixtures by teams and stage) */
+  function fxMatch(T, f) {
+    const ms = T.matches || []; if (f.res && f.res.mid) { const x = ms.find(m => m.id === f.res.mid); if (x) return x; }
+    const A = tname(f.a), B = tname(f.b), st = stageName(f.stage); return ms.slice().reverse().find(m => m.teams.includes(A) && m.teams.includes(B) && String(m.tag).includes(st)) || null;
+  }
   function tourView(T) {
     if (T.done && !T.awards) { S.grantSeries(T); S.save(); }
     const next = T.fixtures.find(f => !f.res), mine = next && T.me && (next.a === T.me || next.b === T.me);
@@ -863,14 +868,16 @@
       ${T.done ? `<div class="banner">${T.champion ? '🏆 ' + esc(tname(T.champion)) + (T.type === 'series' ? ' win the series (' + esc(T.summary) + ')' : ' are the champions!') : 'Series drawn (' + esc(T.summary) + ')'}</div>` : ''}
       ${T.done && T.awards && T.awards.length ? awardsHTML(T.awards, 'Tournament awards') : ''}
       <div class="card"><div class="row">${next ? `<span>Next: <b>${esc(tname(next.a))} v ${esc(tname(next.b))}</b> <span class="tag">${esc(stageName(next.stage))}${next.group ? ' · Group ' + next.group : ''}</span></span>
-        <button class="pri" id="ln">${mine ? 'Play my match' : 'Sim this match'}</button>${T.me ? '<button id="lme">Sim to my next match</button>' : ''}<button id="lall">Sim all remaining</button>` : ''}
+        <button class="pri" id="ln">${mine ? 'Play my match' : 'Sim this match'}</button>${mine ? '<button id="lpl">Play as a player</button>' : ''}${T.me ? '<button id="lme">Sim to my next match</button>' : ''}<button id="lall">Sim all remaining</button>` : ''}
         <button id="lrec">Records</button><a href="#tournaments"><button>All tournaments</button></a><button class="dng" id="ldel">Delete</button></div></div>
       <div class="grid g2"><div>${tables || '<div class="card"><h2>Format</h2><div class="mut">' + esc(TT[T.type]) + '</div></div>'}</div>
-      <div class="card"><h2>Fixtures &amp; results</h2><div class="list" style="max-height:460px">${T.fixtures.map(f => `<div class="prow ${T.me && (f.a === T.me || f.b === T.me) ? 'hl' : ''}"><span class="tag">${esc(stageName(f.stage))}${f.group ? ' ' + f.group : ''}</span><span class="nm">${esc(tname(f.a))} v ${esc(tname(f.b))}</span><span class="small ${f.res ? '' : 'mut'}">${f.res ? esc(f.res.text) : 'pending'}</span></div>`).join('')}</div></div></div>`;
+      <div class="card"><h2>Fixtures &amp; results</h2><div class="list" style="max-height:460px">${T.fixtures.map(f => `<div class="prow ${T.me && (f.a === T.me || f.b === T.me) ? 'hl' : ''}"><span class="tag">${esc(stageName(f.stage))}${f.group ? ' ' + f.group : ''}</span><span class="nm">${esc(tname(f.a))} v ${esc(tname(f.b))}</span><span class="small ${f.res ? '' : 'mut'}">${f.res ? esc(f.res.text) : 'pending'}</span>${f.res && fxMatch(T, f) ? `<button class="sm" data-fx="${T.fixtures.indexOf(f)}">Scorecard</button>` : ''}</div>`).join('')}</div><div id="fxcard"></div></div></div>`;
+    view.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => { const f = T.fixtures[+b.dataset.fx], mm = fxMatch(T, f); if (!mm) return; const box = $('#fxcard'); box.innerHTML = `<div class="card" style="margin-top:10px"><div class="sb"><h2>${esc(tname(f.a))} v ${esc(tname(f.b))} · ${esc(stageName(f.stage))}</h2><button class="sm" id="fxx">Close</button></div><div class="banner">${esc(mm.result)}</div>${cardHTML(mm.card)}${mm.aw && awardsHTML ? awardsHTML(mm.aw, 'Match awards') : ''}</div>`; $('#fxx').onclick = () => { box.innerHTML = ''; }; box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); });
     $('#lrec').onclick = () => { RC.scope = T.id; location.hash = '#records'; };
     $('#ldel').onclick = () => { if (confirm('Delete this tournament' + (T.companion ? ' and its A-team companion' : '') + ' and their records?')) { S.get().tournaments = S.get().tournaments.filter(x => x.id !== T.id && x.id !== T.companion); S.save(); location.hash = '#tournaments'; } };
     if (!next) return;
     const simOne = f => { simFixture(T, f); advance(T); syncCompanion(T); S.save(); };
+    if (mine) $('#lpl').onclick = () => playAsPlayer(T, next);
     $('#ln').onclick = () => mine ? playMine(T, next) : (simOne(next), tourView(T));
     if (T.me) $('#lme').onclick = () => { let g = 0; while (g++ < 800) { const n = T.fixtures.find(f => !f.res); if (!n || n.a === T.me || n.b === T.me) break; simOne(n); } tourView(T); };
     $('#lall').onclick = () => { let g = 0; while (g++ < 800) { const n = T.fixtures.find(f => !f.res); if (!n) break; simOne(n); } tourView(T); };
@@ -888,9 +895,29 @@
     m.doToss(0, Math.random() < 0.5 ? 'heads' : 'tails'); m.start(m.chooseAI(m.tossWinner)); m.playAll(); return m;
   }
   function simFixture(T, f) {
-    const m = runMatchAuto(T, f); S.recordMatch(m, T.name + ' · ' + stageName(f.stage), T.id);
+    const m = runMatchAuto(T, f); S.recordMatch(m, T.name + ' · ' + stageName(f.stage), T.id); const mid0 = T.matches && T.matches[0] ? T.matches[0].id : null;
     const w = m.winner == null ? null : [f.a, f.b][m.winner];
-    f.res = { winner: w, text: (w ? tname(w) + ' won' : m.result.indexOf('drawn') >= 0 ? 'Drawn' : 'Tied') + ' · ' + m.result, a: sideOf(m, 0), b: sideOf(m, 1) }; S.save();
+    f.res = { winner: w, text: (w ? tname(w) + ' won' : m.result.indexOf('drawn') >= 0 ? 'Drawn' : 'Tied') + ' · ' + m.result, a: sideOf(m, 0), b: sideOf(m, 1), mid: mid0 }; S.save();
+  }
+  /* the Player game inside a tournament: pick one of your players (or the whole team) and play his innings and overs yourself; the rest is simulated and the result counts for the tournament */
+  function playAsPlayer(T, f) {
+    const meT = teamById(T.me), oppId = f.a === T.me ? f.b : f.a, opp = teamById(oppId), meFirst = f.a === T.me, FK = T.format;
+    const sqT = T.squad && T.squad.length ? Object.assign({}, meT, { players: withPool(meT, { S: true, A: true, U: true }).players.filter(p => T.squad.includes(p.id)) }) : meT;
+    view.innerHTML = `<h1>${esc(meT.name)} v ${esc(opp.name)} <span class="tag">${esc(stageName(f.stage))}</span> <span class="tag">Play as a player</span></h1>
+      <div class="card"><div class="row"><div><label>Play as</label><select id="ppl"><option value="ALL">Whole team (you control every batter and bowler)</option>${sqT.players.slice().sort((a, b) => rating(b) - rating(a)).map(p => `<option value="${p.id}">${esc(p.name)} · ${p.role} · Bat ${p.bat} · Bowl ${p.bowl}</option>`).join('')}</select></div>
+      <button class="pri" id="ppgo">Start</button><a href="#tournaments/${T.id}"><button>Back</button></a></div><div id="pperr" class="err"></div></div>`;
+    $('#ppgo').onclick = () => {
+      const all = $('#ppl').value === 'ALL', focus = all ? { id: null, name: meT.name + ' (whole team)', role: 'BAT', all: true } : sqT.players.find(p => p.id === $('#ppl').value);
+      let xi = aiXI(sqT, FK);
+      if (!all && !xi.some(p => p.id === focus.id)) { const cand = xi.slice().sort((a, b) => rating(a) - rating(b)); let ok = null; for (const cc of cand) { const t = xi.map(p => p === cc ? focus : p); if (!E.validateXI(t, FK).length) { ok = t; break; } } if (!ok) return $('#pperr').textContent = 'Could not fit this player into a valid XI.'; xi = ok; }
+      const oxi = aiXI(opp, FK), m = new E.Match({ format: FK, teamA: teamLite(meT), teamB: teamLite(opp), xiA: xi, xiB: oxi, capA: defaultCaptain(meT, xi, FK), capB: defaultCaptain(opp, oxi, FK), pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], women: !!meT.women, focus: { id: focus.id, all, bat: true, bowl: true } });
+      arcadeLive(m, { format: FK, practice: null, tag: T.name + ' · ' + stageName(f.stage), tournament: T.id, back: '#tournaments/' + T.id, teams: [meT, opp],
+        onDone: mm => {
+          const ids = [T.me, oppId], w = mm.winner == null ? null : ids[mm.winner], me = sideOf(mm, 0), op = sideOf(mm, 1);
+          f.res = { winner: w, text: (w ? tname(w) + ' won' : mm.result.indexOf('drawn') >= 0 ? 'Drawn' : 'Tied') + ' · ' + mm.result, a: meFirst ? me : op, b: meFirst ? op : me, mid: T.matches && T.matches[0] ? T.matches[0].id : null };
+          advance(T); syncCompanion(T); S.save();
+        }, after: { label: 'Back to tournament', fn: () => { location.hash = '#tournaments/' + T.id; route(); } } }, focus);
+    };
   }
   function playMine(T, f) {
     const meT = teamById(T.me), oppId = f.a === T.me ? f.b : f.a, opp = teamById(oppId), meFirst = f.a === T.me;
@@ -901,7 +928,7 @@
       openMatch({ opening, death, format: T.format, women: !!meT.women, pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], teams: [meT, opp], xis: [xi, oxi], caps: [cap, defaultCaptain(opp, oxi, T.format)], tag: T.name + ' · ' + stageName(f.stage), tournament: T.id, back: '#tournaments/' + T.id,
         onDone: m => {
           const ids = [T.me, oppId], w = m.winner == null ? null : ids[m.winner], me = sideOf(m, 0), op = sideOf(m, 1);
-          f.res = { winner: w, text: (w ? tname(w) + ' won' : m.result.indexOf('drawn') >= 0 ? 'Drawn' : 'Tied') + ' · ' + m.result, a: meFirst ? me : op, b: meFirst ? op : me };
+          f.res = { winner: w, text: (w ? tname(w) + ' won' : m.result.indexOf('drawn') >= 0 ? 'Drawn' : 'Tied') + ' · ' + m.result, a: meFirst ? me : op, b: meFirst ? op : me, mid: T.matches && T.matches[0] ? T.matches[0].id : null };
           advance(T); syncCompanion(T); S.save();
         }, after: { label: 'Back to tournament', fn: () => { location.hash = '#tournaments/' + T.id; route(); } } });
     } });

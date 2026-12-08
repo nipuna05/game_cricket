@@ -498,7 +498,7 @@
         return { bat: { th, psi: S.shot === 'defend' ? 0 : psi, hy: low ? 0.62 : undefined }, lean: 0.12 * Math.sin(s * Math.PI) + (low ? 0.2 : 0) };
       }
       if ((S.mode === 'bat' || S.mode === 'batwait' || S.rp) && S.ballInFlight) return { bat: { th: -1.5, psi: 0 }, lean: 0.03 };
-      return { bat: { th: -0.6 + 0.04 * Math.sin(t * 2.2), psi: 0, hy: 0.92, reach: 0 }, lean: S.fw ? 0.1 * S.fw.z : 0 };   // stance: bat held out behind the feet where the camera sees it
+      return { bat: { th: -0.28 + 0.03 * Math.sin(t * 2.2), psi: 0, hy: 0.74, reach: -0.03 }, crouch: 0.12, lean: 0.1 + (S.fw ? 0.1 * S.fw.z : 0) };   // stance: bat held out behind the feet where the camera sees it
     }
     /* radar position -> metres from the batter's stumps. Close-in fielders are compressed so slips, short leg and silly point stand a few metres away, not 8 m out. */
     function fxz(f) {

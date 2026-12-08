@@ -140,7 +140,7 @@
       const U = g.userData, P = U.P, ps = a.pose || {}, role = a.role, bat = role === 'bat', keep = role === 'keeper', build = (a.look && a.look.build) || 1;
       dress(g, a); g.visible = true;
       const yaw = a.yaw || 0, f = V(Math.sin(yaw), 0, Math.cos(yaw)), r = V(-Math.cos(yaw), 0, Math.sin(yaw)), up = V(0, 1, 0), root = V(tx(a.x), 0, a.z);
-      const crouch = ps.crouch ? 0.26 : 0, lean = (ps.lean || 0) * 1.4 + crouch * 1.2 + (bat ? 0.1 : 0), jump = (ps.jump || 0);
+      const crouch = ps.crouch === true ? 0.26 : (ps.crouch || 0), lean = (ps.lean || 0) * 1.4 + crouch * 1.2 + (bat ? 0.1 : 0), jump = (ps.jump || 0);
       const hipC = root.clone().add(V(0, 0.93 - crouch + jump, 0)).add(f.clone().multiplyScalar(lean * 0.12 + (crouch ? 0.05 : 0)));
       const upT = V(0, Math.cos(lean), 0).add(f.clone().multiplyScalar(Math.sin(lean))).normalize(), neck = hipC.clone().add(upT.clone().multiplyScalar(0.56));
       const shc = neck.clone().sub(upT.clone().multiplyScalar(0.05)), sw = 0.2 * build, SL = shc.clone().sub(r.clone().multiplyScalar(sw)), SR = shc.clone().add(r.clone().multiplyScalar(sw));
@@ -152,7 +152,7 @@
       seg(P.neck, neck.clone().sub(upT.clone().multiplyScalar(0.02)), headPos.clone().sub(upT.clone().multiplyScalar(0.06)), 0.045);
       P.head.position.copy(headPos); P.head.rotation.set(0, (a.headYaw != null ? a.headYaw : yaw) - 0, 0); P.head.rotation.y = (a.headYaw != null ? a.headYaw : yaw); P.head.rotation.x = -lean * 0.4 + (ps.dejected ? 0.4 : 0);
       /* legs */
-      const run = ps.legPhase || 0, amp = run ? 0.38 : 0, stance = a.stance || (bat ? 0.22 : keep ? 0.2 : 0.14);
+      const run = ps.legPhase || 0, amp = run ? 0.38 : 0, stance = a.stance || (bat ? (ps.crouch ? 0.15 : 0.22) : keep ? 0.2 : 0.14);
       const feet = {};
       ['L', 'R'].forEach(k => {
         const s = k === 'L' ? -1 : 1, H = hipC.clone().add(r.clone().multiplyScalar(s * 0.09 * build)), ph = run + (s > 0 ? 0 : Math.PI);

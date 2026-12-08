@@ -670,8 +670,13 @@
       if (dead || !box.isConnected) return document.removeEventListener('keydown', key);
       if (/INPUT|SELECT|TEXTAREA/.test((e.target.tagName || ''))) return;
       if (S.mode === 'bat') {
-        if (e.key === 'ArrowLeft') { S.dir = clamp(S.dir - 6, -80, 80); sync(); e.preventDefault(); }
-        if (e.key === 'ArrowRight') { S.dir = clamp(S.dir + 6, -80, 80); sync(); e.preventDefault(); }
+        /* arrow keys move the batter (screen left/right, forward, back); hold Shift with left/right to steer the shot direction instead */
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault(); const r = e.key === 'ArrowRight';
+          if (e.shiftKey) { S.dir = clamp(S.dir + (r ? 6 : -6), -80, 80); sync(); } else stepTo((r ? 1 : -1) * (S.lh ? -1 : 1), 0);
+        }
+        if (e.key === 'ArrowUp') { e.preventDefault(); stepTo(0, 1); }
+        if (e.key === 'ArrowDown') { e.preventDefault(); stepTo(0, -1); }
         { const k = (e.key || '').toLowerCase(); if (k === 'l') { stepTo(1, 0); } else if (k === 'j') { stepTo(-1, 0); } else if (k === 'i') { stepTo(0, 1); } else if (k === 'k') { stepTo(0, -1); } else if (k === 'u') { stepTo(0, 0, true); } }
         if (e.key === '1') setShot('defend'); if (e.key === '2') setShot('rotate'); if (e.key === '3') setShot('attack'); if (e.key === '4') setShot('big');
         if (e.key === ' ') { e.preventDefault(); swing(); }
@@ -701,8 +706,8 @@
       ctl.innerHTML = `<div class="row" style="justify-content:center"><span class="mut small">Direction</span><span class="small">◀ leg</span><input id="adir" type="range" min="-80" max="80" value="${S.dir}" style="width:200px"><span class="small">off ▶</span></div>
         <div class="row" style="justify-content:center;margin-top:6px">${[['defend', 'Defend'], ['rotate', 'Push'], ['attack', 'Drive'], ['big', 'Loft']].map(([k, n]) => `<button data-shot="${k}" class="${k === S.shot ? 'pri' : ''}">${n}</button>`).join('')}<button class="pri" id="aswing" style="min-width:110px">SWING (space)</button></div>
         <div class="row" style="justify-content:center;margin-top:6px;gap:4px">${STROKES.map(x => `<button data-stroke="${x[0]}" style="padding:4px 8px;font-size:12px"><b>${x[0].toUpperCase()}</b> ${x[1]}</button>`).join('')}</div>
-        <div class="row" style="justify-content:center;margin-top:6px;gap:4px"><span class="mut small">Footwork</span><button data-fw="f" style="padding:4px 8px;font-size:12px"><b>I</b> Forward</button><button data-fw="b" style="padding:4px 8px;font-size:12px"><b>K</b> Back</button><button data-fw="l" style="padding:4px 8px;font-size:12px"><b>J</b> To leg</button><button data-fw="o" style="padding:4px 8px;font-size:12px"><b>L</b> Across to off</button><button data-fw="c" style="padding:4px 8px;font-size:12px"><b>U</b> Reset</button></div>
-        <div class="mut small" style="text-align:center;margin-top:4px">Move your feet BEFORE you play: step forward to full balls, back to short balls, and go across to reach a wide delivery (a ball wide of reach is left as a wide). Press a stroke key (or button) just as the ring around the bat shrinks to green: it sets the direction and plays the shot at once. Or steer with the arrow keys, choose 1-4, then Space / tap to swing.</div>`;
+        <div class="row" style="justify-content:center;margin-top:6px;gap:4px"><span class="mut small">Footwork</span><button data-fw="f" style="padding:4px 8px;font-size:12px"><b>▲ / I</b> Forward</button><button data-fw="b" style="padding:4px 8px;font-size:12px"><b>▼ / K</b> Back</button><button data-fw="l" style="padding:4px 8px;font-size:12px"><b>J</b> To leg</button><button data-fw="o" style="padding:4px 8px;font-size:12px"><b>L</b> Across to off</button><button data-fw="c" style="padding:4px 8px;font-size:12px"><b>U</b> Reset</button></div>
+        <div class="mut small" style="text-align:center;margin-top:4px">Move your feet BEFORE you play with the arrow keys (▲ forward, ▼ back, ◀ ▶ sideways; Shift+◀ ▶ steers the shot): step forward to full balls, back to short balls, and go across to reach a wide delivery (a ball wide of reach is left as a wide). Press a stroke key (or button) just as the ring around the bat shrinks to green: it sets the direction and plays the shot at once. Or steer with Shift+arrows or the slider, choose 1-4, then Space / tap to swing.</div>`;
       ctl.querySelectorAll('[data-stroke]').forEach(b => b.onclick = () => playStroke(STROKES.find(x => x[0] === b.dataset.stroke)));
       ctl.querySelectorAll('[data-fw]').forEach(b => b.onclick = () => { const v = b.dataset.fw; if (v === 'o') stepTo(1, 0); else if (v === 'l') stepTo(-1, 0); else if (v === 'f') stepTo(0, 1); else if (v === 'b') stepTo(0, -1); else stepTo(0, 0, true); });
       ctl.querySelector('#adir').oninput = e => { S.dir = +e.target.value; };

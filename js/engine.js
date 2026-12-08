@@ -779,6 +779,11 @@
       return null;
     }
     /* the fielding side's chosen bowlers for the last 4 overs (limited-overs only): returns the planned bowler id for the over about to be bowled, or null */
+    /* once, when the 15th of 20 overs is finished (5 to go): ask the user's bowling side which bowlers should bowl the last 4 overs */
+    needsDeathPlan(inn) {
+      const f = this.fmt; if (!inn || inn.fielders !== this.xi[0] || inn.superOver || f.test || !f.overs || f.overs < 6 || inn.cur || inn.legalInOver !== 0 || inn._dAsked) return false;
+      if (Math.floor(inn.balls / 6) !== f.overs - 5 || inn.balls === 0) return false; inn._dAsked = true; return true;
+    }
     deathSlot(inn) { const f = this.fmt; if (f.test || inn.superOver || !f.overs || f.overs < 6) return -1; const i = Math.floor(inn.balls / 6) - (f.overs - 4); return i >= 0 && i < 4 ? i : -1; }
     deathPick(inn) { const i = this.deathSlot(inn); if (i < 0 || !this.death) return null; const pl = this.death[inn.fielders === this.xi[0] ? 0 : 1]; return pl && pl[i] ? pl[i] : null; }
     openingFor(inn) { return this.opening ? this.opening[inn.fielders === this.xi[0] ? 0 : 1] : null; }

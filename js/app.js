@@ -125,7 +125,7 @@
           <div class="list">${sel.map((p, i) => `<div class="prow"><span style="width:64px" class="mut small">${i + 1} ${E.posName(i)}</span>
             <span class="nm">${esc(p.name)}${st.cap === p.id ? ' <b class="ok">(C)</b>' : ''}${p.role === 'WK' ? ' †' : ''}</span><span class="tag ${p.role}">${p.role}</span>
             <button class="sm" data-up="${i}">▲</button><button class="sm" data-dn="${i}">▼</button><button class="sm" data-cap="${p.id}">C</button><button class="sm dng" data-rm="${p.id}">✕</button></div>`).join('') || '<div class="prow mut">Click players on the left to add them. Order = batting order.</div>'}</div>
-          ${compHtml(sel)}${openHtml(sel)}${deathHtml(sel)}
+          ${compHtml(sel)}${openHtml(sel)}
           ${errs.map(e => `<div class="err">⚠ ${esc(e)}</div>`).join('')}${!errs.length ? '<div class="ok">✔ XI is valid for ' + E.FORMATS[o.fmt].name + '</div>' : ''}
           <div class="row" style="margin-top:10px"><button id="auto">Auto-pick best XI</button><button id="clr">Clear</button>
             <button class="pri" id="go" ${errs.length ? 'disabled' : ''}>${esc(o.startLabel || 'Start match')}</button></div>
@@ -181,7 +181,7 @@
     const re = () => { AS.cat = $('#ac').value; AS.fmt = $('#af').value; if ($('#aov')) AS.ov = +E.customKey($('#aov').value, AS.fmt === 'PRACTICE' ? 1 : 2).slice(1); if ($('#apm')) { AS.pm = $('#apm').value; AS.pw = $('#apw').value; } AS.pitch = $('#ap').value; AS.me = $('#am').value; AS.opp = $('#ao').value; AS.mode = $('#amode').value; if ($('#apl')) AS.pid = $('#apl').value; arcade(); };
     ['#ac', '#af', '#ap', '#am', '#ao', '#amode'].concat($('#apl') ? ['#apl'] : []).concat($('#aov') ? ['#aov'] : []).concat($('#apm') ? ['#apm', '#apw'] : []).forEach(x => $(x).onchange = re);
     const xiKeyNow = () => { const f = AS.fmt === 'CUSTOM' || AS.fmt === 'PRACTICE' ? E.customKey(AS.ov, AS.fmt === 'PRACTICE' ? 1 : 2) : AS.fmt; return AS.me + '|' + f; };
-    const xiNote = () => { $('#axs').textContent = AS.xiIds && AS.xiKey === xiKeyNow() ? '✔ using your chosen XI (' + AS.xiIds.length + ' players' + (AS.open ? ', opening bowlers set' : '') + (AS.death ? ', last-4-overs plan set' : '') + ')' : 'auto XI'; }; xiNote();
+    const xiNote = () => { $('#axs').textContent = AS.xiIds && AS.xiKey === xiKeyNow() ? '✔ using your chosen XI (' + AS.xiIds.length + ' players' + (AS.open ? ', opening bowlers set' : '') + '' + ')' : 'auto XI'; }; xiNote();
     $('#axp').onclick = () => {
       const f = AS.fmt === 'CUSTOM' || AS.fmt === 'PRACTICE' ? E.customKey(AS.ov, AS.fmt === 'PRACTICE' ? 1 : 2) : AS.fmt;
       if (me.players.length < 11) return $('#aerr').textContent = 'This team needs at least 11 players.';
@@ -202,7 +202,7 @@
       }
       if (!(custom && custom.length === 11)) xi.sort((a, b) => (b.bat - (b.role === 'BWL' ? 30 : 0)) - (a.bat - (a.role === 'BWL' ? 30 : 0)));
       const oxi = aiXI(opp, FK);
-      const m = new E.Match({ format: FK, teamA: teamLite(me), teamB: teamLite(opp), xiA: xi, xiB: oxi, capA: xi[0], capB: oxi[0], pitch: AS.pitch, women: !!me.women, focus: { id: focus.id, all: team, bat: !prac || AS.pm !== 'bowl', bowl: !prac || AS.pm !== 'bat' }, practice: prac ? { unlimited: AS.pw === 'unl', mode: AS.pm || 'both' } : null, opening: custom && AS.open ? [AS.open, null] : null, death: custom ? AS.death : null });
+      const m = new E.Match({ format: FK, teamA: teamLite(me), teamB: teamLite(opp), xiA: xi, xiB: oxi, capA: xi[0], capB: oxi[0], pitch: AS.pitch, women: !!me.women, focus: { id: focus.id, all: team, bat: !prac || AS.pm !== 'bowl', bowl: !prac || AS.pm !== 'bat' }, practice: prac ? { unlimited: AS.pw === 'unl', mode: AS.pm || 'both' } : null, opening: custom && AS.open ? [AS.open, null] : null });
       arcadeLive(m, { format: FK, practice: prac, tag: (prac ? 'Practice · ' : team ? 'Team mode · ' : 'Player mode · ') + focus.name, back: '#arcade', teams: [me, opp] }, focus);
     };
   }
@@ -233,6 +233,7 @@
     (async () => {
       let guard = 0;
       while (!m.finished && !stopped && $('#ar') && guard++ < 100000) {
+        if (m.needsDeathPlan(m.cur)) { await askDeathPlan(m); if (stopped || !$('#ar')) return; }
         let need = m.focusNeed();
         if (!need) {
           A.idle(snap()); A.note('Simulating…');
@@ -369,20 +370,23 @@
     function checkLift() {
       if (m.finished || m.pendingInput()) return false;
       if (m.needsOpeners(m.cur)) { liftResume = auto; stop(); openAsk = true; paint(); return true; }
+      if (m.needsDeathPlan(m.cur)) { const wasAuto = auto; stop(); askDeathPlan(m).then(() => { paint(); if (wasAuto) start(); }); return true; }
       const r = m.restrictionLifted(m.cur); if (!r) return false;
       liftResume = auto; stop(); lift = r; paint(); return true;
     }
-    function openGate() { if (m.finished || m.pendingInput() || !m.needsOpeners(m.cur)) return false; liftResume = false; openAsk = true; paint(); return true; }
+    function openGate() {
+      if (m.finished || m.pendingInput()) return false;
+      if (m.needsDeathPlan(m.cur)) { askDeathPlan(m).then(() => { paint(); }); return true; }
+      if (!m.needsOpeners(m.cur)) return false; liftResume = false; openAsk = true; paint(); return true;
+    }
     function fieldBar() {
       const inn = m.cur, box = $('#fpl'); if (!box) return;
       if (!inn || m.finished || inn.fielders !== m.xi[0]) { box.innerHTML = '<span class="small mut">Field plan: you choose it while your team is fielding.</span>'; return; }
       const FN = E.FIELDS, al = m.allowedFields(inn);
       const bwl = inn.fielders.filter(E.isBowler).sort((a, b) => b.bowl - a.bowl), op = (m.opening && m.opening[0]) || [null, null];
       const osel = i => `<select id="op${i}"><option value="">Auto</option>${bwl.map(p => `<option value="${p.id}" ${op[i] === p.id ? 'selected' : ''}>${esc(p.name)} (${typeName[p.type] || ''} ${p.bowl})</option>`).join('')}</select>`;
-      const dpl = (m.death && m.death[0]) || [null, null, null, null], dOn = !m.fmt.test && m.fmt.overs >= 6, dsel = i => `<select id="dp${i}"><option value="">Auto</option>${bwl.map(p => `<option value="${p.id}" ${dpl[i] === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`;
-      box.innerHTML = (openAsk ? `<div class="card" style="border:1px solid #38bdf8;margin:0 0 8px"><b>🎯 Your team is bowling. Choose the opening bowlers${dOn ? ' and the last 4 overs' : ''}.</b><div class="row" style="margin-top:6px"><span>1st over:</span>${osel(0)}<span>2nd over:</span>${osel(1)}<button class="pri" id="opgo">Start bowling${liftResume ? ' (auto)' : ''}</button><span id="operr" class="err"></span></div>${dOn ? `<div class="row" style="margin-top:6px"><span class="small"><b>Last 4 overs</b></span>${[0, 1, 2, 3].map(i => `<span>Over ${m.fmt.overs - 3 + i}:</span>${dsel(i)}`).join('')}</div>` : ''}<div class="small mut">Leave Auto and the simulation picks them. After that the bowling is balanced automatically (best bowlers saved for the finish). Tick 'Bowling: choose bowler each over' on the XI screen to pick every over yourself.</div></div>` : '') + (lift ? `<div class="card" style="border:1px solid #f59e0b;margin:0 0 8px"><b>🔓 Field restrictions eased.</b> You can now keep up to ${lift.to} fielders outside the circle (was ${lift.from}). Choose your field below, then continue.<div class="row" style="margin-top:6px"><button class="pri" id="fpgo">Continue${liftResume ? ' (auto)' : ''}</button></div></div>` : '') + `<div class="row"><b>Your field plan:</b><select id="fpsel">${Object.keys(FN).map(k => `<option value="${k}" ${k === inn.field ? 'selected' : ''} ${al.indexOf(k) < 0 ? 'disabled' : ''}>${FN[k].name} (${FN[k].out} outside)</option>`).join('')}</select><span class="small mut">${esc(FN[inn.field || 'balanced'].desc || 'standard field')} · max ${m.maxOutside(inn)} outside the circle now${m.fmt.test ? '' : m.inPP(inn) ? ' (powerplay)' : ''}. Works in auto mode too.</span><span id="fperr" class="err"></span></div>`;
+      box.innerHTML = (openAsk ? `<div class="card" style="border:1px solid #38bdf8;margin:0 0 8px"><b>🎯 Your team is bowling. Choose the opening bowlers.</b><div class="row" style="margin-top:6px"><span>1st over:</span>${osel(0)}<span>2nd over:</span>${osel(1)}<button class="pri" id="opgo">Start bowling${liftResume ? ' (auto)' : ''}</button><span id="operr" class="err"></span></div><div class="small mut">Leave Auto and the simulation picks them. After that the bowling is balanced automatically. You will be asked for the last 4 overs after the 15th over (5 to go). Tick 'Bowling: choose bowler each over' on the XI screen to pick every over yourself.</div></div>` : '') + (lift ? `<div class="card" style="border:1px solid #f59e0b;margin:0 0 8px"><b>🔓 Field restrictions eased.</b> You can now keep up to ${lift.to} fielders outside the circle (was ${lift.from}). Choose your field below, then continue.<div class="row" style="margin-top:6px"><button class="pri" id="fpgo">Continue${liftResume ? ' (auto)' : ''}</button></div></div>` : '') + `<div class="row"><b>Your field plan:</b><select id="fpsel">${Object.keys(FN).map(k => `<option value="${k}" ${k === inn.field ? 'selected' : ''} ${al.indexOf(k) < 0 ? 'disabled' : ''}>${FN[k].name} (${FN[k].out} outside)</option>`).join('')}</select><span class="small mut">${esc(FN[inn.field || 'balanced'].desc || 'standard field')} · max ${m.maxOutside(inn)} outside the circle now${m.fmt.test ? '' : m.inPP(inn) ? ' (powerplay)' : ''}. Works in auto mode too.</span><span id="fperr" class="err"></span></div>`;
       if ($('#opgo')) $('#opgo').onclick = () => { const a = $('#op0').value || null, b = $('#op1').value || null; if (a && a === b) return $('#operr').textContent = 'Pick two different bowlers.'; m.opening = m.opening || [null, null]; m.opening[0] = a || b ? [a, b] : null;
-        if ($('#dp0')) { const dv = [0, 1, 2, 3].map(i => $('#dp' + i).value || null); for (let i = 0; i < 3; i++) if (dv[i] && dv[i] === dv[i + 1]) return $('#operr').textContent = 'A bowler cannot bowl two overs in a row.'; m.death = m.death || [null, null]; m.death[0] = dv.some(Boolean) ? dv : null; }
         const res = liftResume; openAsk = false; liftResume = false; paint(); if (res) start(); };
       if ($('#fpgo')) $('#fpgo').onclick = () => { const res = liftResume; lift = null; liftResume = false; paint(); if (res) start(); };
       $('#fpsel').onchange = e => { const er = m.setField(e.target.value); if (er) $('#fperr').textContent = er; else { G.setState(m); fieldBar(); } };
@@ -521,6 +525,24 @@
         const v = (wrap.querySelector('input[name="nbp"]:checked') || {}).value, er = v ? m.swapIncoming(ev, v) : null; if (er) return wrap.querySelector('#nberr').textContent = er;
         ctlPrefs().nextBat = wrap.querySelector('#nbask').checked; S.save(); wrap.remove(); res(true);
       };
+    });
+  }
+  /* after the 15th over: the bowling side picks who bowls overs 17-20 (any bowler within their quota, never two overs in a row) */
+  function askDeathPlan(m) {
+    return new Promise(res => {
+      const inn = m.cur, f = m.fmt, first = f.overs - 3, opts = m.bowlerOptions ? inn.fielders.filter(E.isBowler) : [];
+      if (!inn || !opts.length) return res();
+      const used = p => (inn.bowl[p.id] ? inn.bowl[p.id].balls : 0), cur = (m.death && m.death[0]) || [null, null, null, null];
+      const sel = i => `<select data-dp="${i}"><option value="">Auto</option>${opts.slice().sort((a, b) => b.bowl - a.bowl).map(p => { const left = f.maxBowler - used(p) / 6; return `<option value="${p.id}" ${cur[i] === p.id ? 'selected' : ''} ${left < 1 ? 'disabled' : ''}>${esc(p.name)} (${typeName[p.type] || ''} ${p.bowl}, ${E.overStr(used(p))} ov bowled${left < 1 ? ', quota used' : ''})</option>`; }).join('')}</select>`;
+      const wrap = document.createElement('div'); wrap.id = 'dpmodal'; wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;display:flex;align-items:center;justify-content:center;padding:12px';
+      wrap.innerHTML = `<div class="card" style="max-width:560px;width:100%;max-height:90vh;overflow:auto"><h2>🎯 ${f.overs - 5} overs done: plan the last 4 overs</h2>
+        <div class="small mut" style="margin-bottom:6px">${esc(m.teams[inn.bi].name)} ${inn.runs}/${inn.wkts} after ${E.overStr(inn.balls)} overs. Choose who bowls overs ${first} to ${f.overs}. Over ${f.overs - 4} is picked automatically. Auto = the game chooses. A bowler cannot bowl two overs in a row or beyond their quota; a plan that breaks this is skipped.</div>
+        ${[0, 1, 2, 3].map(i => `<div class="row" style="margin-top:4px"><span style="width:70px"><b>Over ${first + i}</b></span>${sel(i)}</div>`).join('')}
+        <div class="row" style="margin-top:10px"><button class="pri" id="dpgo">Confirm</button><button id="dpauto">All auto</button><span id="dperr" class="err"></span></div></div>`;
+      document.body.appendChild(wrap);
+      const done = v => { m.death = m.death || [null, null]; m.death[0] = v && v.some(Boolean) ? v : null; wrap.remove(); res(true); };
+      wrap.querySelector('#dpauto').onclick = () => done(null);
+      wrap.querySelector('#dpgo').onclick = () => { const v = [...wrap.querySelectorAll('[data-dp]')].map(x => x.value || null); for (let i = 0; i < 3; i++) if (v[i] && v[i] === v[i + 1]) return wrap.querySelector('#dperr').textContent = 'A bowler cannot bowl two overs in a row.'; done(v); };
     });
   }
   const nextBatOn = () => ctlPrefs().nextBat !== false;

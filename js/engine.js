@@ -453,7 +453,10 @@
         // run / wicket outcome off the bat
         const rbOn = !f.test && inn._rbBowler === bp.id && inn._rbOver != null && Math.floor(inn.balls / 6) - inn._rbOver <= 1;   // batters out of rhythm against the change: mishits
         const pw0 = (rbOn ? 1.3 : 1) * f.wk * this.wkMult * (0.7 + 0.75 * intent) * Math.exp(-2.1 * q) * (1 + 0.9 * Math.max(0, 1 - st.balls / 12));
-        let pw = clamp(pw0 * mod('wk'), 0.003, 0.14);
+        /* collapses feed on themselves in the model (new batters, tail); real sides steady after a clutch of wickets, so the chance eases when several fell recently */
+        const recent = (inn._wkBalls || []).filter(x => inn.balls - x < 18).length;
+        const brake = f.test ? 1 : recent >= 4 ? 0.5 : recent === 3 ? 0.68 : recent === 2 ? 0.86 : 1;
+        let pw = clamp(pw0 * brake * mod('wk'), 0.003, f.test ? 0.14 : 0.11);
         if (inn.freeHit || extraKind === 'nb') pw = 0;
         if (rr() < pw) {
           // choose dismissal
@@ -557,7 +560,7 @@
       return pool[Math.floor(this.r() * pool.length)];
     }
     dismiss(inn, outId, w, bwl, ev) {
-      const b = inn.bat[outId]; b.state = 'out'; inn.wkts++;
+      const b = inn.bat[outId]; b.state = 'out'; inn.wkts++; (inn._wkBalls || (inn._wkBalls = [])).push(inn.balls);
       const bn = bwl.p.name, fn = w.by ? w.by.name : '';
       b.outKind = w.kind; b.bowlerId = bwl.p.id; b.fielderId = w.by ? w.by.id : null;
       if (w.kind === 'ct') { b.out = (w.by.id === bwl.p.id ? 'c & b ' + bn : 'c ' + fn + ' b ' + bn); bwl.wkts++; this.stats.catches[w.by.id] = (this.stats.catches[w.by.id] || 0) + 1; }

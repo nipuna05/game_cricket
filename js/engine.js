@@ -340,6 +340,15 @@
       const frontline3 = inn.fielders.filter(isBowler).sort((a, b) => dscore(b) - dscore(a)).slice(0, 3).map(p => p.id);
       /* the 'save for the death' penalties only apply while another main bowler is free; never hand the overs to part-timers instead */
       const altMain = cand.some(p => !partTimer(p) && !p.death && !frontline3.includes(p.id));
+      /* break the batters' rhythm: after an expensive over (or two) a part-timer bowls an over or two, then the main bowlers come back. Not in the powerplay or the last 4 overs. */
+      if (!f.test && !inn.superOver && over >= f.pp && f.overs - over > 4 && over - (inn._rbAt != null ? inn._rbAt : -9) >= 5) {
+        const hot = (inn._prev1 || 0) >= 14 || (inn._prev1 || 0) + (inn._prev2 || 0) >= 23;
+        if (hot) {
+          const ptOv = q => (inn.bowl[q.id] ? inn.bowl[q.id].balls : 0) / 6;
+          const pts = cand.filter(p => partTimer(p) && p.bowl >= 30 && ptOv(p) < 2 && ptUsed < 5).sort((a, b) => b.bowl - a.bowl);
+          if (pts.length) { inn._rbAt = over; return pts[Math.floor(this.r() * Math.min(2, pts.length))]; }
+        }
+      }
       let best = null, bs = -1e9;
       cand.forEach(p => {
         const bb = inn.bowl[p.id] ? inn.bowl[p.id].balls : 0;
@@ -800,7 +809,7 @@
       const bw = bowlerId ? inn.fielders.find(p => p.id === bowlerId) : this.chooseBowler(inn);
       inn.cur = bw.id; inn.bouncers = 0;
       if (!inn.bowl[bw.id]) inn.bowl[bw.id] = { p: bw, balls: 0, runs: 0, wkts: 0, maidens: 0, w: 0, nb: 0 };
-      inn.overRuns = 0; inn.overBalls = [];
+      inn._prev2 = inn._prev1; inn._prev1 = inn.overRuns || 0; inn.overRuns = 0; inn.overBalls = [];
       const usr = !!(field && this.allowedFields(inn).indexOf(field) >= 0);
       inn.field = usr ? field : this.aiField(inn);
       inn.fieldAuto = !usr && !(this.control && this.control.field && this.userField && inn.fielders === this.xi[0] && inn.field === this.userField);

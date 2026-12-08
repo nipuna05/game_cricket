@@ -342,11 +342,14 @@
       const altMain = cand.some(p => !partTimer(p) && !p.death && !frontline3.includes(p.id));
       /* break the batters' rhythm: after an expensive over (or two) a part-timer bowls an over or two, then the main bowlers come back. Not in the powerplay or the last 4 overs. */
       if (!f.test && !inn.superOver && over >= f.pp && f.overs - over > 4 && over - (inn._rbAt != null ? inn._rbAt : -9) >= 5) {
-        const hot = (inn._prev1 || 0) >= 14 || (inn._prev1 || 0) + (inn._prev2 || 0) >= 23;
+        /* situation: the last over(s) went for runs, or a batter is set and going fast (a change of pace can bring a mishit). Not worth it once the tail is in. */
+        const bt = inn.bat[inn.striker], bn = inn.bat[inn.non];
+        const setFast = q => q && q.balls >= 14 && q.runs >= 22 && q.runs / q.balls >= 1.35;
+        const hot = inn.wkts <= 6 && ((inn._prev1 || 0) >= 14 || (inn._prev1 || 0) + (inn._prev2 || 0) >= 23 || ((setFast(bt) || setFast(bn)) && (inn._prev1 || 0) >= 8));
         if (hot) {
           const ptOv = q => (inn.bowl[q.id] ? inn.bowl[q.id].balls : 0) / 6;
           const pts = cand.filter(p => partTimer(p) && p.bowl >= 30 && ptOv(p) < 2 && ptUsed < 5).sort((a, b) => b.bowl - a.bowl);
-          if (pts.length) { inn._rbAt = over; return pts[Math.floor(this.r() * Math.min(2, pts.length))]; }
+          if (pts.length) { inn._rbAt = over; inn._rbOver = over; const pk = pts[Math.floor(this.r() * Math.min(2, pts.length))]; inn._rbBowler = pk.id; return pk; }
         }
       }
       let best = null, bs = -1e9;
@@ -448,7 +451,8 @@
       let batRuns = 0;
       if (!extraKind || extraKind === 'nb') {
         // run / wicket outcome off the bat
-        const pw0 = f.wk * this.wkMult * (0.7 + 0.75 * intent) * Math.exp(-2.1 * q) * (1 + 0.9 * Math.max(0, 1 - st.balls / 12));
+        const rbOn = !f.test && inn._rbBowler === bp.id && inn._rbOver != null && Math.floor(inn.balls / 6) - inn._rbOver <= 1;   // batters out of rhythm against the change: mishits
+        const pw0 = (rbOn ? 1.3 : 1) * f.wk * this.wkMult * (0.7 + 0.75 * intent) * Math.exp(-2.1 * q) * (1 + 0.9 * Math.max(0, 1 - st.balls / 12));
         let pw = clamp(pw0 * mod('wk'), 0.003, 0.14);
         if (inn.freeHit || extraKind === 'nb') pw = 0;
         if (rr() < pw) {

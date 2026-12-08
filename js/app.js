@@ -99,9 +99,15 @@
   /* ---------- XI picker ---------- */
   function picker(el, o) {
     // o: {team, fmt, title, startLabel, onStart}
-    const st = { ids: savedXI(o.team, o.fmt).map(p => p.id), cap: null, role: 'ALL', q: '', open: [null, null] };
+    const st = { ids: savedXI(o.team, o.fmt).map(p => p.id), cap: null, role: 'ALL', q: '', open: [null, null], death: [null, null, null, null] };
     function compHtml(sel) { const c = r => sel.filter(p => p.role === r).length; return sel.length ? `<div class="small mut" style="margin-top:6px">Mix: ${c('WK')} WK · ${c('BAT')} BAT · ${c('AR')} AR · ${c('BWL')} BWL (ideal 1 WK, 4-5 BAT, 2-3 AR, 2-4 BWL). Order: openers, #3-#4, all-rounder, keeper, bowlers.</div>` : ''; }
     function openHtml(sel) { const bw = sel.filter(E.isBowler); if (bw.length < 2) return ''; const opt = i => `<select data-open="${i}"><option value="">Auto</option>${bw.map(p => `<option value="${p.id}" ${st.open[i] === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`; return `<div class="row small" style="margin-top:6px"><span>Bowls 1st over:</span>${opt(0)}<span>2nd over:</span>${opt(1)}<span class="mut">(rest are balanced automatically; best bowlers are saved for the last overs)</span></div>`; }
+    /* the bowlers for the last 4 overs (limited-overs formats) */
+    function deathHtml(sel) {
+      const f = E.FORMATS[o.fmt], bw = sel.filter(E.isBowler); if (!f || f.test || !f.overs || f.overs < 6 || bw.length < 2) return '';
+      const opt = i => `<select data-death="${i}"><option value="">Auto</option>${bw.map(p => `<option value="${p.id}" ${st.death[i] === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`;
+      return `<div class="row small" style="margin-top:6px">${[0, 1, 2, 3].map(i => `<span>Over ${f.overs - 3 + i}:</span>${opt(i)}`).join('')}<span class="mut">(your bowlers for the last 4 overs; Auto = the game saves the best for the finish. A bowler cannot bowl two overs in a row or beyond their quota.)</span></div>`;
+    }
     function xi() { return st.ids.map(id => o.team.players.find(p => p.id === id)).filter(Boolean); }
     function draw() {
       const sel = xi(), errs = E.validateXI(sel, o.fmt);
@@ -119,19 +125,20 @@
           <div class="list">${sel.map((p, i) => `<div class="prow"><span style="width:64px" class="mut small">${i + 1} ${E.posName(i)}</span>
             <span class="nm">${esc(p.name)}${st.cap === p.id ? ' <b class="ok">(C)</b>' : ''}${p.role === 'WK' ? ' †' : ''}</span><span class="tag ${p.role}">${p.role}</span>
             <button class="sm" data-up="${i}">▲</button><button class="sm" data-dn="${i}">▼</button><button class="sm" data-cap="${p.id}">C</button><button class="sm dng" data-rm="${p.id}">✕</button></div>`).join('') || '<div class="prow mut">Click players on the left to add them. Order = batting order.</div>'}</div>
-          ${compHtml(sel)}${openHtml(sel)}
+          ${compHtml(sel)}${openHtml(sel)}${deathHtml(sel)}
           ${errs.map(e => `<div class="err">⚠ ${esc(e)}</div>`).join('')}${!errs.length ? '<div class="ok">✔ XI is valid for ' + E.FORMATS[o.fmt].name + '</div>' : ''}
           <div class="row" style="margin-top:10px"><button id="auto">Auto-pick best XI</button><button id="clr">Clear</button>
             <button class="pri" id="go" ${errs.length ? 'disabled' : ''}>${esc(o.startLabel || 'Start match')}</button></div>
           <h3>Who controls your team in the match?</h3><div class="small mut">Untick = the simulation plays that part automatically.</div>
           <div class="row" style="margin-top:4px">${[['bat', 'Batting: choose shot intent every ball'], ['bowl', 'Bowling: choose bowler each over + delivery every ball'], ['field', 'Fielding: choose field setting each over']].map(([k, t]) => `<label style="color:var(--txt)"><input type="checkbox" data-ctl="${k}" ${ctlPrefs()[k] ? 'checked' : ''}> ${t}</label>`).join('')}</div></div></div>`;
       el.querySelectorAll('[data-open]').forEach(c => c.onchange = () => { st.open[+c.dataset.open] = c.value || null; if (st.open[0] && st.open[0] === st.open[1]) st.open[1] = null; draw(); });
+      el.querySelectorAll('[data-death]').forEach(c => c.onchange = () => { st.death[+c.dataset.death] = c.value || null; for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) if (st.death[a] && st.death[a] === st.death[b] && Math.abs(a - b) === 1) st.death[b] = null; draw(); });
       el.querySelectorAll('[data-ctl]').forEach(c => c.onchange = () => { ctlPrefs()[c.dataset.ctl] = c.checked; S.save(); });
       el.querySelector('#pq').oninput = e => { st.q = e.target.value; const pos = e.target.selectionStart; draw(); const i = el.querySelector('#pq'); i.focus(); i.setSelectionRange(pos, pos); };
       el.querySelector('#pr').onchange = e => { st.role = e.target.value; draw(); };
       el.querySelector('#auto').onclick = () => { st.ids = aiXI(o.team, o.fmt).map(p => p.id); draw(); };
       el.querySelector('#clr').onclick = () => { st.ids = []; draw(); };
-      el.querySelector('#go').onclick = () => { const x = xi(); saveXI(o.team, o.fmt, x); const ids = x.map(p => p.id), op = st.open.map(i => ids.includes(i) ? i : null); o.onStart(x, o.team.players.find(p => p.id === st.cap) || x[0], op[0] || op[1] ? op : null); };
+      el.querySelector('#go').onclick = () => { const x = xi(); saveXI(o.team, o.fmt, x); const ids = x.map(p => p.id), op = st.open.map(i => ids.includes(i) ? i : null); const dth = st.death.map(i => ids.includes(i) ? i : null); o.onStart(x, o.team.players.find(p => p.id === st.cap) || x[0], op[0] || op[1] ? op : null, dth.some(Boolean) ? dth : null); };
       el.querySelectorAll('[data-add]').forEach(d => d.onclick = () => { const id = d.dataset.add; if (!st.ids.includes(id) && st.ids.length < 11) { st.ids.push(id); draw(); } });
       el.querySelectorAll('[data-rm]').forEach(d => d.onclick = () => { st.ids = st.ids.filter(i => i !== d.dataset.rm); draw(); });
       el.querySelectorAll('[data-cap]').forEach(d => d.onclick = () => { st.cap = d.dataset.cap; draw(); });
@@ -151,7 +158,7 @@
   /* left-ARM bowlers (a left-hand batter does not always bowl left-arm: Stokes, Moeen, Head, Warner, Khawaja, Carey bowl right-arm or not at all) */
   const LARM = new Set('mitchell starc,ravindra jadeja,axar patel,kuldeep yadav,mitchell santner,trent boult,shaheen shah afridi,shaheen afridi,sam curran,david willey,marco jansen,mohammad nawaz,mohammad amir,keshav maharaj,akeal hosein,dunith wellalage,kamindu mendis,arshdeep singh,khaleel ahmed,t natarajan,mustafizur rahman,nasum ahmed,shakib al hasan,fazalhaq farooqi,reece topley,jason behrendorff,ashton agar,tabraiz shamsi,george dockrell,chamika karunaratne,sophie ecclestone,sophie molineux,jess jonassen,radha yadav,rajeshwari gayakwad,nashra sandhu,linsey smith,tara norris,lauren cheatle,sophie day'.split(','));
   const isLeftArm = p => LARM.has(String(p.name || '').toLowerCase());
-  const AS = { ov: 15, cat: 'MEN', fmt: 'T20', pitch: 'balanced', me: 'IND', opp: 'AUS', pid: null };
+  const AS = { xiIds: null, xiKey: '', open: null, death: null, ov: 15, cat: 'MEN', fmt: 'T20', pitch: 'balanced', me: 'IND', opp: 'AUS', pid: null };
   function arcade() {
     const inCat = teamList().filter(t => t.cat === AS.cat);
     if (!inCat.some(t => t.id === AS.me)) AS.me = inCat[0].id;
@@ -168,22 +175,34 @@
       <div><label>Opponent</label><select id="ao">${teamOptions(AS.cat, AS.opp)}</select></div>
       <div><label>Play as</label><select id="amode"><option value="one" ${AS.mode !== 'team' ? 'selected' : ''}>One player</option><option value="team" ${AS.mode === 'team' ? 'selected' : ''}>Whole team (every batter and every over)</option></select></div>
       ${AS.mode === 'team' ? '' : `<div><label>Your player</label><select id="apl">${pls.map(p => `<option value="${p.id}" ${p.id === AS.pid ? 'selected' : ''}>${esc(p.name)} (${p.role} ${p.bat}/${p.bowl})</option>`).join('')}</select></div>`}
-      <button class="pri" id="ago">Start</button></div><div id="aerr" class="err"></div>
+      <div style="align-self:end"><button id="axp">Choose XI, order &amp; bowlers</button> <span id="axs" class="small mut"></span></div>
+      <button class="pri" id="ago">Start</button></div><div id="aerr" class="err"></div><div id="axi"></div>
       <p class="small mut">Controls: batting: stroke keys play a named shot at once (A defend, S straight drive, D cover drive, F square cut, Q pull, W flick, E sweep, R hook, X lofted straight, C lofted cover, Z push, V late cut, T reverse sweep), arrow keys move the batter (up = forward, down = back, left/right = sideways, so you can reach a wide ball), Shift+left/right or the slider set the direction, 1-4 choose Defend/Push/Drive/Loft, Space (or tap) swings. Bowling: choose the delivery, aim the marker, Space to run in, Space again to release in the green zone.</p></div>`;
     const re = () => { AS.cat = $('#ac').value; AS.fmt = $('#af').value; if ($('#aov')) AS.ov = +E.customKey($('#aov').value, AS.fmt === 'PRACTICE' ? 1 : 2).slice(1); if ($('#apm')) { AS.pm = $('#apm').value; AS.pw = $('#apw').value; } AS.pitch = $('#ap').value; AS.me = $('#am').value; AS.opp = $('#ao').value; AS.mode = $('#amode').value; if ($('#apl')) AS.pid = $('#apl').value; arcade(); };
     ['#ac', '#af', '#ap', '#am', '#ao', '#amode'].concat($('#apl') ? ['#apl'] : []).concat($('#aov') ? ['#aov'] : []).concat($('#apm') ? ['#apm', '#apw'] : []).forEach(x => $(x).onchange = re);
+    const xiKeyNow = () => { const f = AS.fmt === 'CUSTOM' || AS.fmt === 'PRACTICE' ? E.customKey(AS.ov, AS.fmt === 'PRACTICE' ? 1 : 2) : AS.fmt; return AS.me + '|' + f; };
+    const xiNote = () => { $('#axs').textContent = AS.xiIds && AS.xiKey === xiKeyNow() ? '✔ using your chosen XI (' + AS.xiIds.length + ' players' + (AS.open ? ', opening bowlers set' : '') + (AS.death ? ', last-4-overs plan set' : '') + ')' : 'auto XI'; }; xiNote();
+    $('#axp').onclick = () => {
+      const f = AS.fmt === 'CUSTOM' || AS.fmt === 'PRACTICE' ? E.customKey(AS.ov, AS.fmt === 'PRACTICE' ? 1 : 2) : AS.fmt;
+      if (me.players.length < 11) return $('#aerr').textContent = 'This team needs at least 11 players.';
+      $('#aerr').textContent = '';
+      picker($('#axi'), { team: me, fmt: f, title: 'Your XI (batting order)', startLabel: 'Use this XI', onStart: (xi, cap, opening, death) => { AS.xiIds = xi.map(p => p.id); AS.xiKey = xiKeyNow(); AS.open = opening || null; AS.death = death || null; $('#axi').innerHTML = ''; xiNote(); } });
+      $('#axi').scrollIntoView({ behavior: 'smooth' });
+    };
     $('#ago').onclick = () => {
       const prac = AS.fmt === 'PRACTICE', FK = AS.fmt === 'CUSTOM' || prac ? E.customKey(AS.ov, prac ? 1 : 2) : AS.fmt, opp = teamById(AS.opp), team = AS.mode === 'team', focus = team ? { id: null, name: me.name + ' (whole team)', role: 'BAT', all: true } : me.players.find(p => p.id === AS.pid);
-      let xi = aiXI(me, FK);
+      const custom = AS.xiIds && AS.xiKey === xiKeyNow() ? AS.xiIds.map(id => me.players.find(p => p.id === id)).filter(Boolean) : null;
+      let xi = custom && custom.length === 11 ? custom : aiXI(me, FK);
+      if (custom && custom.length === 11 && !team && !xi.some(p => p.id === focus.id)) return $('#aerr').textContent = 'Your chosen XI must include ' + focus.name + ' (the player you are playing as).';
       if (!team && !xi.some(p => p.id === focus.id)) {
         const cand = xi.slice().sort((a, b) => rating(a) - rating(b)); let ok = null;
         for (const c of cand) { const t = xi.map(p => p === c ? focus : p); if (!E.validateXI(t, FK).length) { ok = t; break; } }
         if (!ok) return $('#aerr').textContent = 'Could not fit this player into a valid XI for this format.';
         xi = ok;
       }
-      xi.sort((a, b) => (b.bat - (b.role === 'BWL' ? 30 : 0)) - (a.bat - (a.role === 'BWL' ? 30 : 0)));
+      if (!(custom && custom.length === 11)) xi.sort((a, b) => (b.bat - (b.role === 'BWL' ? 30 : 0)) - (a.bat - (a.role === 'BWL' ? 30 : 0)));
       const oxi = aiXI(opp, FK);
-      const m = new E.Match({ format: FK, teamA: teamLite(me), teamB: teamLite(opp), xiA: xi, xiB: oxi, capA: xi[0], capB: oxi[0], pitch: AS.pitch, women: !!me.women, focus: { id: focus.id, all: team, bat: !prac || AS.pm !== 'bowl', bowl: !prac || AS.pm !== 'bat' }, practice: prac ? { unlimited: AS.pw === 'unl', mode: AS.pm || 'both' } : null });
+      const m = new E.Match({ format: FK, teamA: teamLite(me), teamB: teamLite(opp), xiA: xi, xiB: oxi, capA: xi[0], capB: oxi[0], pitch: AS.pitch, women: !!me.women, focus: { id: focus.id, all: team, bat: !prac || AS.pm !== 'bowl', bowl: !prac || AS.pm !== 'bat' }, practice: prac ? { unlimited: AS.pw === 'unl', mode: AS.pm || 'both' } : null, opening: custom && AS.open ? [AS.open, null] : null, death: custom ? AS.death : null });
       arcadeLive(m, { format: FK, practice: prac, tag: (prac ? 'Practice · ' : team ? 'Team mode · ' : 'Player mode · ') + focus.name, back: '#arcade', teams: [me, opp] }, focus);
     };
   }
@@ -238,6 +257,7 @@
           /* DRS: when the user's batter is given out lbw / caught / stumped the user may ask for a review (a limited number per innings) */
           const drs = need.type === 'bat' && ev.wicket && ['lbw', 'ct', 'st'].indexOf(ev.outKind) >= 0 && m.reviewsLeft > 0 && !ev.inningsEnd && !m.finished ? { left: m.reviewsLeft, kind: ev.outKind, go: () => m.review(ev) } : null;
           await A.offerReplay(drs); if (stopped || !$('#ar')) return;
+          if (need.type === 'bat' && ev.wicket && ev.newBatterId && !ev.inningsEnd && !m.finished && nextBatOn()) { await askNextBatter(m, ev); if (stopped || !$('#ar')) return; G.setState(m); paint(); }
           if (drs && drs.result) { comm.push({ t: drs.result.overturned ? 'DRS review: decision overturned, ' + ev.outName + ' is NOT OUT.' : 'DRS review: decision stands, ' + ev.outName + ' is out.', c: drs.result.overturned ? 'b' : 'w' }); G.setState(m); paint(); }
         }
         if (m.finished) break;
@@ -309,15 +329,15 @@
     const me = teamById(PS.me), opp = teamById(PS.opp);
     if (me.id === opp.id) { $('#pk').innerHTML = '<div class="card err">Choose two different teams.</div>'; return; }
     if (me.players.length < 11 || opp.players.length < 11) { $('#pk').innerHTML = '<div class="card err">Both teams need at least 11 players (add players in Teams &amp; Data).</div>'; return; }
-    picker($('#pk'), { team: me, fmt: FK, title: 'Your XI (batting order)', onStart: (xi, cap, opening) => {
+    picker($('#pk'), { team: me, fmt: FK, title: 'Your XI (batting order)', onStart: (xi, cap, opening, death) => {
       const oxi = aiXI(opp, FK);
-      openMatch({ opening, format: FK, pitch: PS.pitch, women: !!me.women, teams: [me, opp], xis: [xi, oxi], caps: [cap, oxi[0]], tag: 'Friendly', back: '#play' });
+      openMatch({ opening, death, format: FK, pitch: PS.pitch, women: !!me.women, teams: [me, opp], xis: [xi, oxi], caps: [cap, oxi[0]], tag: 'Friendly', back: '#play' });
     } });
   }
 
   /* ---------- live match ---------- */
   function openMatch(o) {
-    const m = new E.Match({ format: o.format, teamA: teamLite(o.teams[0]), teamB: teamLite(o.teams[1]), xiA: o.xis[0], xiB: o.xis[1], capA: o.caps[0], capB: o.caps[1], pitch: o.pitch, control: ctlActive(), women: !!o.women, opening: o.opening ? [o.opening, null] : null });
+    const m = new E.Match({ format: o.format, teamA: teamLite(o.teams[0]), teamB: teamLite(o.teams[1]), xiA: o.xis[0], xiB: o.xis[1], capA: o.caps[0], capB: o.caps[1], pitch: o.pitch, control: ctlActive(), women: !!o.women, opening: o.opening ? [o.opening, null] : null, death: o.death || null });
     const me = o.teams[0];
     view.innerHTML = `<h1>${esc(me.name)} v ${esc(o.teams[1].name)} · ${E.FORMATS[o.format].name}</h1>
       <div class="card" id="toss"><h2>Toss</h2><p>Pitch: <b>${E.PITCHES[o.pitch]}</b>. Call the coin toss:</p>
@@ -359,8 +379,11 @@
       const FN = E.FIELDS, al = m.allowedFields(inn);
       const bwl = inn.fielders.filter(E.isBowler).sort((a, b) => b.bowl - a.bowl), op = (m.opening && m.opening[0]) || [null, null];
       const osel = i => `<select id="op${i}"><option value="">Auto</option>${bwl.map(p => `<option value="${p.id}" ${op[i] === p.id ? 'selected' : ''}>${esc(p.name)} (${typeName[p.type] || ''} ${p.bowl})</option>`).join('')}</select>`;
-      box.innerHTML = (openAsk ? `<div class="card" style="border:1px solid #38bdf8;margin:0 0 8px"><b>🎯 Your team is bowling. Choose the opening bowlers.</b><div class="row" style="margin-top:6px"><span>1st over:</span>${osel(0)}<span>2nd over:</span>${osel(1)}<button class="pri" id="opgo">Start bowling${liftResume ? ' (auto)' : ''}</button><span id="operr" class="err"></span></div><div class="small mut">Leave Auto and the simulation picks them. After that the bowling is balanced automatically (best bowlers saved for the finish). Tick 'Bowling: choose bowler each over' on the XI screen to pick every over yourself.</div></div>` : '') + (lift ? `<div class="card" style="border:1px solid #f59e0b;margin:0 0 8px"><b>🔓 Field restrictions eased.</b> You can now keep up to ${lift.to} fielders outside the circle (was ${lift.from}). Choose your field below, then continue.<div class="row" style="margin-top:6px"><button class="pri" id="fpgo">Continue${liftResume ? ' (auto)' : ''}</button></div></div>` : '') + `<div class="row"><b>Your field plan:</b><select id="fpsel">${Object.keys(FN).map(k => `<option value="${k}" ${k === inn.field ? 'selected' : ''} ${al.indexOf(k) < 0 ? 'disabled' : ''}>${FN[k].name} (${FN[k].out} outside)</option>`).join('')}</select><span class="small mut">${esc(FN[inn.field || 'balanced'].desc || 'standard field')} · max ${m.maxOutside(inn)} outside the circle now${m.fmt.test ? '' : m.inPP(inn) ? ' (powerplay)' : ''}. Works in auto mode too.</span><span id="fperr" class="err"></span></div>`;
-      if ($('#opgo')) $('#opgo').onclick = () => { const a = $('#op0').value || null, b = $('#op1').value || null; if (a && a === b) return $('#operr').textContent = 'Pick two different bowlers.'; m.opening = m.opening || [null, null]; m.opening[0] = a || b ? [a, b] : null; const res = liftResume; openAsk = false; liftResume = false; paint(); if (res) start(); };
+      const dpl = (m.death && m.death[0]) || [null, null, null, null], dOn = !m.fmt.test && m.fmt.overs >= 6, dsel = i => `<select id="dp${i}"><option value="">Auto</option>${bwl.map(p => `<option value="${p.id}" ${dpl[i] === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`;
+      box.innerHTML = (openAsk ? `<div class="card" style="border:1px solid #38bdf8;margin:0 0 8px"><b>🎯 Your team is bowling. Choose the opening bowlers${dOn ? ' and the last 4 overs' : ''}.</b><div class="row" style="margin-top:6px"><span>1st over:</span>${osel(0)}<span>2nd over:</span>${osel(1)}<button class="pri" id="opgo">Start bowling${liftResume ? ' (auto)' : ''}</button><span id="operr" class="err"></span></div>${dOn ? `<div class="row" style="margin-top:6px"><span class="small"><b>Last 4 overs</b></span>${[0, 1, 2, 3].map(i => `<span>Over ${m.fmt.overs - 3 + i}:</span>${dsel(i)}`).join('')}</div>` : ''}<div class="small mut">Leave Auto and the simulation picks them. After that the bowling is balanced automatically (best bowlers saved for the finish). Tick 'Bowling: choose bowler each over' on the XI screen to pick every over yourself.</div></div>` : '') + (lift ? `<div class="card" style="border:1px solid #f59e0b;margin:0 0 8px"><b>🔓 Field restrictions eased.</b> You can now keep up to ${lift.to} fielders outside the circle (was ${lift.from}). Choose your field below, then continue.<div class="row" style="margin-top:6px"><button class="pri" id="fpgo">Continue${liftResume ? ' (auto)' : ''}</button></div></div>` : '') + `<div class="row"><b>Your field plan:</b><select id="fpsel">${Object.keys(FN).map(k => `<option value="${k}" ${k === inn.field ? 'selected' : ''} ${al.indexOf(k) < 0 ? 'disabled' : ''}>${FN[k].name} (${FN[k].out} outside)</option>`).join('')}</select><span class="small mut">${esc(FN[inn.field || 'balanced'].desc || 'standard field')} · max ${m.maxOutside(inn)} outside the circle now${m.fmt.test ? '' : m.inPP(inn) ? ' (powerplay)' : ''}. Works in auto mode too.</span><span id="fperr" class="err"></span></div>`;
+      if ($('#opgo')) $('#opgo').onclick = () => { const a = $('#op0').value || null, b = $('#op1').value || null; if (a && a === b) return $('#operr').textContent = 'Pick two different bowlers.'; m.opening = m.opening || [null, null]; m.opening[0] = a || b ? [a, b] : null;
+        if ($('#dp0')) { const dv = [0, 1, 2, 3].map(i => $('#dp' + i).value || null); for (let i = 0; i < 3; i++) if (dv[i] && dv[i] === dv[i + 1]) return $('#operr').textContent = 'A bowler cannot bowl two overs in a row.'; m.death = m.death || [null, null]; m.death[0] = dv.some(Boolean) ? dv : null; }
+        const res = liftResume; openAsk = false; liftResume = false; paint(); if (res) start(); };
       if ($('#fpgo')) $('#fpgo').onclick = () => { const res = liftResume; lift = null; liftResume = false; paint(); if (res) start(); };
       $('#fpsel').onchange = e => { const er = m.setField(e.target.value); if (er) $('#fperr').textContent = er; else { G.setState(m); fieldBar(); } };
     }
@@ -407,7 +430,7 @@
       const FN = E.FIELDS, DN = E.DELIVERIES, SN = E.SHOTS;
       if (pend.type === 'over') {
         box.innerHTML = `<h3>Over ${pend.over}: your call as captain</h3>
-          ${pend.bowl ? `<table><tr><th class="l">Pick bowler</th><th>Type</th><th>O</th><th>R</th><th>W</th><th>Rating</th><th></th></tr>${pend.options.map(o => `<tr class="${o.ok ? '' : 'mut'}"><td class="l"><label style="color:inherit;margin:0"><input type="radio" name="bw" value="${o.p.id}" ${o.ok ? '' : 'disabled'}> ${esc(o.p.name)}</label></td><td>${typeName[o.p.type]}</td><td>${o.ov}</td><td>${o.runs}</td><td>${o.wkts}</td><td>${o.p.bowl}</td><td class="l small">${o.ok ? '' : esc(o.why)}</td></tr>`).join('')}</table>` : '<div class="mut small">Bowler chosen automatically.</div>'}
+          ${pend.bowl ? `<table><tr><th class="l">Pick bowler</th><th>Type</th><th>O</th><th>R</th><th>W</th><th>Rating</th><th></th></tr>${pend.options.map(o => `<tr class="${o.ok ? '' : 'mut'}"><td class="l"><label style="color:inherit;margin:0"><input type="radio" name="bw" value="${o.p.id}" ${o.ok ? '' : 'disabled'} ${pend.planned === o.p.id && o.ok ? 'checked' : ''}> ${esc(o.p.name)}${pend.planned === o.p.id ? ' <b class="ok">★ your plan for this over</b>' : ''}</label></td><td>${typeName[o.p.type]}</td><td>${o.ov}</td><td>${o.runs}</td><td>${o.wkts}</td><td>${o.p.bowl}</td><td class="l small">${o.ok ? '' : esc(o.why)}</td></tr>`).join('')}</table>` : '<div class="mut small">Bowler chosen automatically.</div>'}
           ${pend.field ? `<h3>Field plan <span class="mut small">(max ${pend.maxOut} outside the circle ${pend.pp ? '- powerplay' : 'now'}${m.fmt.test ? '' : ''})</span></h3><div class="list">${Object.keys(FN).map(k => { const ok = pend.fields.indexOf(k) >= 0; return `<label class="prow ${ok ? '' : 'mut'}" style="margin:0"><input type="radio" name="fl" value="${k}" ${k === pend.curField && ok || (!pend.fields.includes(pend.curField) && k === 'balanced') ? 'checked' : ''} ${ok ? '' : 'disabled'}> <b>${FN[k].name}</b> <span class="small mut">${FN[k].out} out · ${esc(FN[k].desc)}${ok ? '' : ' · not allowed here'}</span></label>`; }).join('')}</div>` : ''}
           <div class="row" style="margin-top:8px"><button class="pri" id="ov-ok">Confirm over</button><span id="ov-err" class="err"></span></div>`;
         $('#ov-ok').onclick = () => {
@@ -435,7 +458,8 @@
       }
     }
     function afterStep() { paint(); if (m.finished) { stop(); setTimeout(() => finish(m, o), animating ? 2200 : 400); } }
-    function ball(ctl) { if (lift || openAsk) return; if (checkLift()) return; const idx = m.cur.index; const ev = m.step(ctl || { auto: true }); if (ev && ev.kind === 'need') { stop(); paint(); return; } push(ev); if (showG && ev && ev.kind === 'ball') { const tok = ++animating; G.setSpeed(aSpeed); G.play(ev, () => { if (tok === animating) { animating = 0; G.setState(m); } }); } if (m.cur.index !== idx && !m.finished) { comm.push({ t: '— Innings break —', c: 'o' }); if (m.fmt.test === false) stop(); } afterStep(); }
+    function ball(ctl) { if (lift || openAsk) return; if (checkLift()) return; const idx = m.cur.index; const ev = m.step(ctl || { auto: true }); if (ev && ev.kind === 'need') { stop(); paint(); return; } push(ev); const askNB = !!(ev && ev.wicket && ev.newBatterId && !ev.inningsEnd && !m.finished && m.cur && m.cur.bi === 0 && nextBatOn()); if (askNB) { const wasAuto = auto; stop(); askNextBatter(m, ev).then(() => { paint(); if (wasAuto) start(); }); }
+      if (showG && ev && ev.kind === 'ball') { const tok = ++animating; G.setSpeed(aSpeed); G.play(ev, () => { if (tok === animating) { animating = 0; G.setState(m); } }); } if (m.cur.index !== idx && !m.finished) { comm.push({ t: '— Innings break —', c: 'o' }); if (m.fmt.test === false) stop(); } afterStep(); }
     $('#b1').onclick = () => { stop(); ball(); };
     $('#b2').onclick = () => { stop(); animating = 0; G.skip(); if (m.finished || lift || openAsk || checkLift()) return; const idx = m.cur.index; let g = 0; while (!m.finished && g++ < 40) { const e = m.step({ auto: true }); push(e); if (e.overEnd || m.cur.index !== idx) break; } afterStep(); };
     $('#bi').onclick = () => { stop(); animating = 0; G.skip(); if (lift || openAsk) return; const idx = m.cur.index; let g = 0; while (!m.finished && m.cur.index === idx && g++ < 20000) { if (openGate()) return; push(m.step({ auto: true })); } afterStep(); };
@@ -480,6 +504,26 @@
     const rain = rows.some(r => r.lost);
     return `<div class="card"><h2>Day by day</h2><table class="tbl" style="width:100%"><thead><tr><th style="text-align:left">Day</th><th>Overs bowled</th><th>Runs</th><th>Wkts</th><th style="text-align:left">Weather</th></tr></thead><tbody>${rows.map(r => `<tr><td style="text-align:left"><b>Day ${r.day}</b>${r.live && !m.finished ? ' <span class="mut small">(today)</span>' : ''}</td><td>${r.overs}</td><td>${r.runs}</td><td>${r.wkts}</td><td style="text-align:left">${r.lost ? '🌧️ <b>' + r.lost + ' overs lost</b> to rain / bad light' : '<span class="mut">☀️ full day</span>'}</td></tr>`).join('')}</tbody></table>${rain ? `<div class="small mut" style="margin-top:6px">Total lost to weather so far: ${rows.reduce((s, r) => s + r.lost, 0)} overs.</div>` : ''}</div>`;
   }
+  /* after a wicket in the user's innings: show who comes in next and let the user send in someone else from the team */
+  function askNextBatter(m, ev) {
+    return new Promise(res => {
+      const inn = m.cur, nb = inn && inn.bat[ev.newBatterId]; if (!inn || !nb || nb.state !== 'in' || nb.balls > 0) return res();
+      const rest = inn.order.slice(inn.next - 1).filter(p => inn.bat[p.id].state === 'dnb' || p.id === ev.newBatterId);
+      const wrap = document.createElement('div'); wrap.id = 'nbmodal'; wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;display:flex;align-items:center;justify-content:center;padding:12px';
+      wrap.innerHTML = `<div class="card" style="max-width:520px;width:100%;max-height:90vh;overflow:auto"><h2>Wicket! ${esc(ev.outName || (inn.bat[ev.outId] && inn.bat[ev.outId].p.name) || '')} is out</h2>
+        <div>Next batter in: <b>${esc(nb.p.name)}</b> <span class="mut small">(${nb.p.role} · bat ${nb.p.bat})</span></div>
+        <div class="small mut" style="margin:6px 0">Send in someone else from your team if you want (a night-watchman, a hitter, an all-rounder):</div>
+        <div class="list">${rest.map((p, i) => `<label class="prow" style="margin:0;cursor:pointer"><input type="radio" name="nbp" value="${p.id}" ${p.id === ev.newBatterId ? 'checked' : ''}> <span class="nm">${esc(p.name)}${i === 0 ? ' <span class="mut small">(next in order)</span>' : ''}</span><span class="tag ${p.role}">${p.role}</span><span class="rt">Bat ${p.bat}${p.bowl >= 40 ? ' · Bowl ' + p.bowl : ''}</span></label>`).join('')}</div>
+        <label style="color:var(--txt);margin-top:8px;display:block"><input type="checkbox" id="nbask" ${ctlPrefs().nextBat !== false ? 'checked' : ''}> Ask me after every wicket</label>
+        <div class="row" style="margin-top:8px"><button class="pri" id="nbgo">Send in</button><span id="nberr" class="err"></span></div></div>`;
+      document.body.appendChild(wrap);
+      wrap.querySelector('#nbgo').onclick = () => {
+        const v = (wrap.querySelector('input[name="nbp"]:checked') || {}).value, er = v ? m.swapIncoming(ev, v) : null; if (er) return wrap.querySelector('#nberr').textContent = er;
+        ctlPrefs().nextBat = wrap.querySelector('#nbask').checked; S.save(); wrap.remove(); res(true);
+      };
+    });
+  }
+  const nextBatOn = () => ctlPrefs().nextBat !== false;
   function awardsHTML(list, title) {
     if (!list || !list.length) return '';
     return `<div class="card"><h2>${esc(title || 'Match awards')}</h2><div class="list">${list.map(a => `<div class="prow"><span class="nm">${AWI[a.k] || '🏅'} <b>${esc(S.AWARDS[a.k])}</b></span><span>${esc(a.name)} <span class="mut small">${esc(a.team || a.nation || '')}</span></span><span class="rt">${esc(a.d || '')}</span></div>`).join('')}</div></div>`;
@@ -702,9 +746,9 @@
     const meT = teamById(T.me), oppId = f.a === T.me ? f.b : f.a, opp = teamById(oppId), meFirst = f.a === T.me;
     view.innerHTML = `<h1>${esc(meT.name)} v ${esc(opp.name)} <span class="tag">${esc(stageName(f.stage))}</span></h1><div id="pk"></div>`;
     const sqT = T.squad && T.squad.length ? Object.assign({}, meT, { players: meT.players.filter(p => T.squad.includes(p.id)) }) : meT;
-    picker($('#pk'), { team: sqT, fmt: T.format, title: 'Your XI (from your tournament squad of ' + sqT.players.length + ')', onStart: (xi, cap, opening) => {
+    picker($('#pk'), { team: sqT, fmt: T.format, title: 'Your XI (from your tournament squad of ' + sqT.players.length + ')', onStart: (xi, cap, opening, death) => {
       const oxi = aiXI(opp, T.format);
-      openMatch({ opening, format: T.format, women: !!meT.women, pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], teams: [meT, opp], xis: [xi, oxi], caps: [cap, oxi[0]], tag: T.name + ' · ' + stageName(f.stage), tournament: T.id, back: '#tournaments/' + T.id,
+      openMatch({ opening, death, format: T.format, women: !!meT.women, pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], teams: [meT, opp], xis: [xi, oxi], caps: [cap, oxi[0]], tag: T.name + ' · ' + stageName(f.stage), tournament: T.id, back: '#tournaments/' + T.id,
         onDone: m => {
           const ids = [T.me, oppId], w = m.winner == null ? null : ids[m.winner], me = sideOf(m, 0), op = sideOf(m, 1);
           f.res = { winner: w, text: (w ? tname(w) + ' won' : m.result.indexOf('drawn') >= 0 ? 'Drawn' : 'Tied') + ' · ' + m.result, a: meFirst ? me : op, b: meFirst ? op : me };

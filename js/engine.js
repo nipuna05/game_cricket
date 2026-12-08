@@ -142,7 +142,7 @@
       this.teams = [o.teamA, o.teamB];           // {id,name,color}
       this.xi = [o.xiA, o.xiB]; this.captain = [o.capA || o.xiA[0], o.capB || o.xiB[0]];
       this.pitch = o.pitch || 'balanced';
-      this.practice = o.practice || null; this.reviewsInit = o.reviews != null ? o.reviews : (FORMATS[o.format] && FORMATS[o.format].test ? 3 : 2); this.control = o.control || null; this.focus = o.focus || null; this.opening = o.opening || null;   // opening[0] / [1]: [over1 bowler id, over2 bowler id] for the side fielding that is team 0 / 1
+      this.practice = o.practice || null; this.reviewsInit = o.reviews != null ? o.reviews : (FORMATS[o.format] && FORMATS[o.format].test ? 3 : 2); this.control = o.control || null; this.focus = o.focus || null; this.opening = o.opening || null; this.death = o.death ? [o.death, null] : null;   // opening[0] / [1]: [over1 bowler id, over2 bowler id] for the side fielding that is team 0 / 1
       this.overSet = null; this.women = !!o.women;
       this.rng = o.seed != null ? mulberry(o.seed) : Math.random;
       this.innings = []; this.cur = null; this.totalBalls = 0;
@@ -305,6 +305,7 @@
       if (inn._ex != null && cand.some(p => p.id !== inn._ex)) cand = cand.filter(p => p.id !== inn._ex);
       if (!cand.length) cand = squad.filter(p => p.id !== inn.lastBowler);
       if (!cand.length) cand = inn.fielders.filter(p => p.id !== inn.lastBowler);
+      const dpid = this.deathPick(inn); if (dpid) { const forcedD = cand.find(p => p.id === dpid); if (forcedD) return forcedD; }   // the user's plan for the last 4 overs
       const oid = this.openingFor(inn);
       if (!inn.superOver && over < 2 && oid && oid[over]) { const forced = cand.find(p => p.id === oid[over]); if (forced) return forced; }
       const frontline = inn.fielders.filter(p => isBowler(p)).sort((a, b) => b.bowl - a.bowl).slice(0, 2).map(p => p.id);
@@ -567,6 +568,19 @@
       if (overturned) this.undoWicket(inn, ev); else this.reviewsLeft--;
       return { overturned, left: this.reviewsLeft };
     }
+    /* the batting side swaps the batter who has just walked in (no balls faced yet) for another one still to bat; returns an error message or null */
+    swapIncoming(ev, newId) {
+      const inn = this.cur, oldId = ev && ev.newBatterId; if (!inn || !oldId) return 'No new batter to change.';
+      if (newId === oldId) return null;
+      const o = inn.bat[oldId], n = inn.bat[newId]; if (!o || !n) return 'Unknown batter.';
+      if (o.state !== 'in' || o.balls > 0) return 'The new batter has already faced a ball.';
+      if (n.state !== 'dnb') return 'That batter is not available.';
+      const io = inn.order.findIndex(p => p.id === oldId), jn = inn.order.findIndex(p => p.id === newId); if (io < 0 || jn < inn.next) return 'That batter is not available.';
+      const t = inn.order[io]; inn.order[io] = inn.order[jn]; inn.order[jn] = t;
+      o.state = 'dnb'; n.state = 'in';
+      if (inn.striker === oldId) inn.striker = newId; else if (inn.non === oldId) inn.non = newId;
+      ev.newBatterId = newId; return null;
+    }
     undoWicket(inn, ev) {
       const b = inn.bat[ev.outId]; if (!b) return;
       if (b.bowlerId && inn.bowl[b.bowlerId] && ev.outKind !== 'ro') inn.bowl[b.bowlerId].wkts--;
@@ -757,13 +771,16 @@
       if (this.finished || !this.control) return null;
       const inn = this.cur; if (inn.superOver) return null;
       if (this.userFielding(inn)) {
-        if (inn.legalInOver === 0 && !inn.cur && (this.control.bowl || this.control.field)) return { type: 'over', over: Math.floor(inn.balls / 6) + 1, bowl: !!this.control.bowl, field: !!this.control.field, options: this.bowlerOptions(inn), fields: this.allowedFields(inn), pp: this.inPP(inn), maxOut: this.maxOutside(inn), curField: inn.field || 'balanced' };
+        if (inn.legalInOver === 0 && !inn.cur && (this.control.bowl || this.control.field)) return { type: 'over', over: Math.floor(inn.balls / 6) + 1, bowl: !!this.control.bowl, field: !!this.control.field, options: this.bowlerOptions(inn), fields: this.allowedFields(inn), pp: this.inPP(inn), maxOut: this.maxOutside(inn), curField: inn.field || 'balanced', planned: this.deathPick(inn) };
         if (this.control.bowl && inn.cur) return { type: 'delivery', options: this.deliveryOptions(inn.bowl[inn.cur].p.type), bouncers: inn.bouncers || 0 };
         return null;
       }
       if (this.userBatting(inn) && this.control.bat) return { type: 'shot' };
       return null;
     }
+    /* the fielding side's chosen bowlers for the last 4 overs (limited-overs only): returns the planned bowler id for the over about to be bowled, or null */
+    deathSlot(inn) { const f = this.fmt; if (f.test || inn.superOver || !f.overs || f.overs < 6) return -1; const i = Math.floor(inn.balls / 6) - (f.overs - 4); return i >= 0 && i < 4 ? i : -1; }
+    deathPick(inn) { const i = this.deathSlot(inn); if (i < 0 || !this.death) return null; const pl = this.death[inn.fielders === this.xi[0] ? 0 : 1]; return pl && pl[i] ? pl[i] : null; }
     openingFor(inn) { return this.opening ? this.opening[inn.fielders === this.xi[0] ? 0 : 1] : null; }
     beginOver(inn, bowlerId, field) {
       const bw = bowlerId ? inn.fielders.find(p => p.id === bowlerId) : this.chooseBowler(inn);

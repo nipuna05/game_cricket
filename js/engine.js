@@ -405,7 +405,9 @@
       const fm = k => inn.fieldAuto ? 1 + ((fld[k] || 1) - 1) * 0.4 : (fld[k] || 1);   // auto-changed fields only nudge the odds
       const mod = k => fm(k) * (dl[k] || 1) * (sh[k] || 1) * (tm[k] || 1);
       let forceNb = false;
-      if (del === 'bouncer' && !f.test) { inn.bouncers = (inn.bouncers || 0) + 1; if (inn.bouncers > 2) forceNb = true; }   // max 2 short balls per over
+      if (del === 'bouncer' && !f.test) { inn.bouncers = (inn.bouncers || 0) + 1; if (inn.bouncers > 2) forceNb = true; }
+      if (ctl && ctl.noBall) forceNb = true;                                     // ball pitched off the pitch: no-ball
+      const contact = !!(ctl && ctl.swung && typeof ctl.tq === 'number' && ctl.tq >= 0.3);   // the batter hit it: it cannot be a bye or leg-bye   // max 2 short balls per over
       let pWide = (f.test ? 0.014 : 0.026) * (dl.wide || 1) * (tm.wide || 1), pNb = (bp.type === 'f' ? 0.009 : 0.004) * (dl.nb || 1) * (tm.nb || 1);
       if (this.fmt.club) { pWide *= 1.6; pNb *= 1.6; }
       const roll = forceNb ? pWide + pNb / 2 : ctl && ctl.wideBall ? 0 : rr();   // wideBall: the user left a ball wide of reach
@@ -419,7 +421,7 @@
           if (bp.type === 's') wicket = { kind: 'st', by: inn.keeper }; }
       } else if (roll < pWide + pNb) {
         extraKind = 'nb'; legal = false; runs = 1;
-      } else if (roll < pWide + pNb + 0.012) {
+      } else if (roll < pWide + pNb + 0.012 && !contact) {
         extraKind = rr() < 0.5 ? 'b' : 'lb'; byeRuns = rr() < 0.85 ? 1 : (rr() < 0.7 ? 2 : 4);
       }
 

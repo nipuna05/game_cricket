@@ -722,7 +722,7 @@
         <div class="row" style="justify-content:center;margin-top:4px;gap:4px"><span class="mut small">Length</span>${LENGTHS.map(x => btn('data-len', x[1], Math.abs(S.target.z - x[1]) < 0.6, x[0])).join('')}</div>
         <div class="row" style="justify-content:center;margin-top:4px;gap:4px"><span class="mut small">Line</span>${LINES.map(x => btn('data-line', x[1], Math.abs(S.target.x - x[1]) < 0.3, x[0])).join('')}</div>
         <div class="row" style="justify-content:center;margin-top:6px"><button class="pri" id="abowl" style="min-width:140px">BOWL (space)</button></div>
-        <div class="mut small" style="text-align:center;margin-top:4px">Choose the variation, speed, length and line (or drag the yellow marker / arrow keys), press BOWL, then stop the marker in the green zone at release. Faster balls take more wickets but are harder to keep straight.</div>`;
+        <div class="mut small" style="text-align:center;margin-top:4px">Choose the variation, speed, length and line (or drag the yellow marker / arrow keys), press BOWL, then stop the marker in the green zone at release. Faster balls take more wickets but are harder to keep straight. A ball that pitches outside the edges of the pitch (the yellow marker beyond the pitch lines) is a no-ball.</div>`;
       const mark = (sel, on) => ctl.querySelectorAll(sel).forEach(x => x.classList.toggle('pri', on(x)));
       S.refreshBowl = () => { mark('[data-len]', x => Math.abs(S.target.z - +x.dataset.len) < 0.6); mark('[data-line]', x => Math.abs(S.target.x - +x.dataset.line) < 0.3); };
       ctl.querySelectorAll('[data-spd]').forEach(b => b.onclick = () => { S.spdI = +b.dataset.spd; S.spd = sps[S.spdI][1]; mark('[data-spd]', x => x === b); });
@@ -750,7 +750,7 @@
         const delK = len < 2 ? 'yorker' : len > 8 ? 'bouncer' : 'good';
         const d = plan(need.bowlerType, delK, (Math.random() - 0.5) * 1.3, len, 0.3); S.d = d; S.bowlStart = now() + 0.5; d.tRel = S.bowlStart + d.runDur * 0.9 - 0 + 0; S.lastDel = delK;
         /* about one ball in seven is wide outside off: the batter has to move across to reach it */
-        const offS = S.lh ? -1 : 1; let wideLine = false; if (Math.random() < 0.14 && delK === 'good') { wideLine = true; d.xHit = offS * (1.15 + Math.random() * 0.3); d.xB = d.xHit * 1.6; }
+        const offS = S.lh ? -1 : 1; let wideLine = false; if (Math.random() < 0.14 && delK === 'good') { wideLine = true; d.xHit = offS * (1.15 + Math.random() * 0.3); d.xB = offS * 1.3; }   // wide of the bat but still pitched on the pitch (off the pitch would be a no-ball)
         let done = false; const hitT = () => hitWindow(d);
         const finish = (swung, tq) => { if (done) return; done = true; S.mode = 'batwait'; ctl.innerHTML = '';
           /* footwork: reaching the line and getting the right foot to the length decide how well the ball is met */
@@ -800,7 +800,7 @@
       const d = plan(need.bowler.type, del, S.target.x, S.target.z, (1 - acc) * 1.6); S.d = d;
       // keep the run-up in step: release when the bowler's arm comes over (u = 0.9)
       const elapsed = now() - S.bowlStart; d.runDur = Math.max(0.5, elapsed / 0.9); d.tRel = S.bowlStart + elapsed; S.planned = null;
-      S.resolve = null; const out = { delivery: del, acc, meterQ, len: S.target.z, line: S.target.x, speed: S.spd || 1 };
+      S.resolve = null; const out = { delivery: del, acc, meterQ, len: S.target.z, line: S.target.x, speed: S.spd || 1, offPitch: Math.abs(d.xB) > 1.525 };   // pitching off the pitch is a no-ball
       S.bowlResolve(out); S.bowlResolve = null;
     }
 

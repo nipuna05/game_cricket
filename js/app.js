@@ -221,11 +221,11 @@
         const hudO = snap(need); let ev;
         if (need.type === 'bat') {
           const inp = await A.bat(need, hudO); if (stopped || m.finished || !$('#ar')) return;
-          A.setTq(inp.tq); ev = m.step({ shot: inp.shot, tq: inp.tq, wideBall: !!inp.wideBall }); ev.dir = inp.dir;
+          A.setTq(inp.tq); ev = m.step({ shot: inp.shot, tq: inp.tq, wideBall: !!inp.wideBall, swung: !!inp.swung }); ev.dir = inp.dir;
           comm.push({ t: inp.swung ? CricketArcade.timingName(inp.tq) + ' · ' + CricketArcade.region(inp.dir) : 'Left the ball', c: 'o' });
         } else {
           const inp = await A.bowl(need, hudO); if (stopped || m.finished || !$('#ar')) return;
-          ev = m.step({ delivery: inp.delivery, acc: inp.acc, speed: inp.speed, line: inp.line, len: inp.len });
+          ev = m.step({ delivery: inp.delivery, acc: inp.acc, speed: inp.speed, line: inp.line, len: inp.len, noBall: !!inp.offPitch });
           comm.push({ t: 'Accuracy ' + Math.round(inp.acc * 100) + '%', c: 'o' });
         }
         const done = A.result(ev); push(ev); G.play(isLeft(ev.batterP || need.batter) ? Object.assign({}, ev, { dir: typeof ev.dir === 'number' ? -ev.dir : undefined }) : ev, () => G.setState(m)); paint();

@@ -73,7 +73,7 @@
     big:    { name: 'Big hit', i: 1.0, t: 0.5, wk: 1.2 }
   };
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-  function mulberry(seed) { let a = seed >>> 0; return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function mulberry(seed) { let a = seed >>> 0; const f = function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; f.get = () => a; f.set = v => { a = v | 0; }; return f; }   // the state can be saved, so a paused match carries on exactly where it stopped
   const isKeeper = p => p.role === 'WK' || !!p.keeper;
   const isBowler = p => p.type !== '' && p.bowl >= 45;
   /* how many closing overs the bowling side plans: 6 in 50-over games, 4 in T20 and shorter */
@@ -170,7 +170,7 @@
       this.practice = o.practice || null; this.reviewsInit = o.reviews != null ? o.reviews : (FORMATS[o.format] && FORMATS[o.format].test ? 3 : 2); this.control = o.control || null; this.focus = o.focus || null; this.opening = o.opening || null; this.death = o.death ? [o.death, null] : null;   // opening[0] / [1]: [over1 bowler id, over2 bowler id] for the side fielding that is team 0 / 1
       this.impact = !!o.impact && Array.isArray(o.bench); this.bench = this.impact ? o.bench.map(b => b.slice()) : null; this.impactAsk = !!o.impactAsk; this.impactUsed = [null, null]; this._impactDone = false;   // Impact Player: franchise T20, one swap per team at the innings break
       this.overSet = null; this.women = !!o.women;
-      this.rng = o.seed != null ? mulberry(o.seed) : Math.random;
+      this.rng = mulberry(o.seed != null ? o.seed : Math.floor(Math.random() * 4294967296));
       this.innings = []; this.cur = null; this.totalBalls = 0;
       this.finished = false; this.result = null; this.followOn = false; this.log = [];
       this.tossWinner = null; this.tossDecision = null; this.soRound = 0; this.mainInnings = 0;
@@ -207,6 +207,24 @@
       this.say(this.teams[this.tossWinner].name + ' won the toss and chose to ' + decision + '.');
     }
     say(t) { this.log.push(t); }
+    /* a paused match: everything needed to rebuild it exactly (players are stored once and referenced) */
+    snapshot() {
+      const P = {}, isP = v => v && typeof v === 'object' && typeof v.id === 'string' && typeof v.bat === 'number' && typeof v.bowl === 'number' && 'role' in v;
+      const rep = (k, v) => {
+        if (k === 'm' || k === 'fmt' || k === 'rng' || k === 'cur' && v && typeof v === 'object' || k === 'team' || k === 'fielders') return undefined;
+        if (typeof v === 'function') return undefined;
+        if (isP(v)) { if (!P[v.id]) P[v.id] = JSON.parse(JSON.stringify(v, (kk, vv) => kk === 'm' ? undefined : vv)); return { $p: v.id }; }
+        return v;
+      };
+      const cur = this.innings.indexOf(this.cur), json = JSON.stringify(this, rep);
+      return { v: 1, json, P, rng: this.rng.get(), cur };
+    }
+    static restore(snap) {
+      const objs = {}, d = JSON.parse(snap.json, (k, v) => v && typeof v === 'object' && '$p' in v ? (objs[v.$p] || (objs[v.$p] = snap.P[v.$p])) : v);
+      const m = Object.create(Match.prototype); Object.assign(m, d); m.fmt = FORMATS[m.format]; m.rng = mulberry(0); m.rng.set(snap.rng);
+      m.innings.forEach(inn => { Object.setPrototypeOf(inn, Innings.prototype); inn.m = m; inn.team = m.teams[inn.bi]; inn.fielders = m.xi[1 - inn.bi]; });
+      m.cur = m.innings[snap.cur] || null; return m;
+    }
     /* Impact Player: once per team, at the innings break, swap one player for one of the named substitutes (who can bat and bowl). Returns an error text or null. */
     impactSub(side, outId, inId) {
       const inn = this.cur; if (!this.impact) return 'Impact Player is not in use in this match.';
@@ -928,6 +946,6 @@
   }
   function pickOne(m, a) { return a[Math.floor(m.r() * a.length)]; }
 
-  const api = { customKey, FIELDS, DELIVERIES, SHOTS, FORMATS, PITCHES, Match, validateXI, autoPickXI, orderXI, posName, overStr, isBowler, deathN, overall, mulberry };
+  const api = { customKey, FIELDS, DELIVERIES, SHOTS, FORMATS, PITCHES, Match, validateXI, autoPickXI, orderXI, posName, overStr, isBowler, deathN, overall, mulberry, restoreMatch: snap => Match.restore(snap) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.CricketEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

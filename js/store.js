@@ -19,7 +19,7 @@
   }
   initProfile();
   const cont = () => ({ players: {}, teams: {}, matches: [] });
-  const blank = () => Object.assign(cont(), { xi: {}, custom: { nations: {}, players: [] }, tournaments: [] });
+  const blank = () => Object.assign(cont(), { xi: {}, custom: { nations: {}, players: [] }, tournaments: [], paused: [] });
   function load() {
     try { S = JSON.parse(localStorage.getItem(KEY)) || blank(); } catch (e) { S = blank(); }
     S = Object.assign(blank(), S); delete S.league;

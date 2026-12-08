@@ -129,15 +129,41 @@
     $('#rk').onchange = e => { rankings.cat = e.target.value; rankings(); };
     view.querySelectorAll('[data-prk]').forEach(b => b.onclick = () => { playerRankCard.kind = b.dataset.prk; rankings(); });
   }
-  const pages = { home, world, play, arcade, tournaments, players, records, manage, builder, rankings };
+  const pages = { home, world, play, arcade, tournaments, players, records, manage, builder, rankings, resume: resumeGame };
   function route() {
     clearInterval(timer); timer = null;
     const p = (location.hash || '#home').slice(1).split('/')[0];
     document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.p === p));
     (pages[p] || home)();
+    if ((p === 'home' || p === 'play' || p === 'tournaments' && !(location.hash.split('/')[1])) && (S.get().paused || []).length) injectPaused();
     window.scrollTo(0, 0);
   }
   window.addEventListener('hashchange', route);
+  /* paused games: save a match in progress, play something else, and carry on later */
+  function injectPaused() {
+    const list = S.get().paused || []; if (!list.length || !view.firstElementChild) return;
+    view.insertAdjacentHTML('afterbegin', `<div class="card" id="pausedcard" style="border-color:#facc15"><h2>⏸ Paused games</h2>${list.map(r => `<div class="prow"><span class="nm"><b>${esc(r.title)}</b> <span class="mut small">${esc(r.tag || '')} · paused ${new Date(r.date).toLocaleString()}</span></span><button class="sm pri" data-rsm="${r.id}">Resume</button><button class="sm dng" data-rdel="${r.id}">Discard</button></div>`).join('')}</div>`);
+    view.querySelectorAll('[data-rsm]').forEach(b => b.onclick = () => { location.hash = '#resume/' + b.dataset.rsm; });
+    view.querySelectorAll('[data-rdel]').forEach(b => b.onclick = () => { if (!confirm('Discard this paused game? It cannot be resumed afterwards.')) return; S.get().paused = S.get().paused.filter(x => x.id !== b.dataset.rdel); S.save(); route(); });
+  }
+  function resumeGame() {
+    const id = location.hash.split('/')[1], rec = (S.get().paused || []).find(x => x.id === id);
+    if (!rec) { location.hash = '#home'; return; }
+    const cx = rec.ctx, teams = cx.teams.map(teamById);
+    if (!teams[0] || !teams[1]) { alert('One of the teams in this paused game no longer exists, so it cannot be resumed.'); return; }
+    let m; try { m = E.restoreMatch(rec.snap); } catch (e) { alert('This paused game could not be restored.'); return; }
+    const o = { format: cx.format, teams, tag: cx.tag, back: cx.back, tournament: cx.tournament, women: cx.women, pausedId: rec.id, fix: cx.fix };
+    if (cx.fix) { const T = S.tournament(cx.fix.tid), f = T && T.fixtures[cx.fix.idx]; if (!f || f.res) { alert('That tournament match has already been played or the tournament was deleted.'); S.get().paused = S.get().paused.filter(x => x.id !== rec.id); S.save(); location.hash = '#home'; return; } o.onDone = fixtureDone(T, f, cx.fix.meFirst, cx.fix.oppId); o.after = { label: 'Back to tournament', fn: () => { location.hash = '#tournaments/' + T.id; route(); } }; }
+    view.innerHTML = `<h1>${esc(teams[0].name)} v ${esc(teams[1].name)} · ${E.FORMATS[cx.format].name} <span class="tag">resumed</span></h1><div id="mx"></div>`;
+    live(m, o);
+  }
+  function fixtureDone(T, f, meFirst, oppId) {
+    return m => {
+      const ids = [T.me, oppId], w = m.winner == null ? null : ids[m.winner], me = sideOf(m, 0), op = sideOf(m, 1);
+      f.res = { winner: w, text: (w ? tname(w) + ' won' : m.result.indexOf('drawn') >= 0 ? 'Drawn' : 'Tied') + ' · ' + m.result, a: meFirst ? me : op, b: meFirst ? op : me, mid: T.matches && T.matches[0] ? T.matches[0].id : null };
+      advance(T); syncCompanion(T); S.save();
+    };
+  }
 
   /* ---------- home ---------- */
   function home() {
@@ -471,7 +497,7 @@
       <div class="grid g2"><div class="card"><h2>Batting</h2><div id="bt"></div></div><div class="card"><h2>Commentary</h2><div class="comm" id="cm"></div></div></div>`;
     $('#ctl').innerHTML = `<button id="b1">Sim ball</button><button id="b2">Sim over</button><button class="pri" id="ba">▶ Auto</button><button id="bp">⏸ Pause</button>
       <select id="sp"><option value="1800">Slow</option><option value="900" selected>Normal</option><option value="220">Fast</option></select>
-      <button id="bi">Auto-finish innings</button><button id="bm">Auto-finish match</button>`;
+      <button id="bi">Auto-finish innings</button><button id="bm">Auto-finish match</button><button id="bsv" title="Save this match as it is, play something else, and resume it later">💾 Pause &amp; save game</button>`;
     const G = CricketGround.create($('#gr')); let animating = 0, showG = true, aSpeed = 2;
     $('#gv').onchange = e => { showG = e.target.checked; $('#gr').style.display = showG ? '' : 'none'; };
     let lift = null, liftResume = false, openAsk = false;
@@ -576,6 +602,16 @@
       if (showG && ev && ev.kind === 'ball') { const tok = ++animating; G.setSpeed(aSpeed); G.play(ev, () => { if (tok === animating) { animating = 0; G.setState(m); } }); } if (m.cur.index !== idx && !m.finished) { comm.push({ t: '— Innings break —', c: 'o' }); if (m.fmt.test === false) stop(); } afterStep(); }
     $('#b1').onclick = () => { stop(); ball(); };
     $('#b2').onclick = () => { stop(); animating = 0; G.skip(); if (m.finished || lift || openAsk || checkLift()) return; const idx = m.cur.index; let g = 0; while (!m.finished && g++ < 40) { const e = m.step({ auto: true }); push(e); if (e.overEnd || m.cur.index !== idx) break; } afterStep(); };
+    $('#bsv').onclick = () => {
+      if (m.finished) return; stop(); animating = 0;
+      const st = S.get(); st.paused = st.paused || [];
+      if (!o.fix && o.tournament) { alert('This match belongs to a tournament and can only be paused from the tournament page flow.'); }
+      const id = o.pausedId || ('p' + Date.now().toString(36)), inn = m.cur, score = m.teams[inn.bi].name + ' ' + inn.runs + '/' + inn.wkts + ' (' + E.overStr(inn.balls) + ' ov)';
+      const rec = { id, date: new Date().toISOString(), title: o.teams[0].name + ' v ' + o.teams[1].name + ' · ' + E.FORMATS[o.format].name + ' · ' + score, tag: o.tag || '', snap: m.snapshot(), ctx: { format: o.format, teams: o.teams.map(t => t.id), tag: o.tag, back: o.back, tournament: o.tournament, women: !!o.women, fix: o.fix || null } };
+      st.paused = st.paused.filter(x => x.id !== id); st.paused.unshift(rec); st.paused = st.paused.slice(0, 8); S.save();
+      if (S.saveError) { alert('The game could not be saved (browser storage problem). Use Save backup in the top bar.'); return; }
+      location.hash = '#home';
+    };
     $('#bi').onclick = () => { stop(); animating = 0; G.skip(); if (lift || openAsk) return; const idx = m.cur.index; let g = 0; while (!m.finished && m.cur.index === idx && g++ < 20000) { if (openGate()) return; push(m.step({ auto: true })); } afterStep(); };
     $('#bm').onclick = () => { stop(); animating = 0; G.skip(); if (lift || openAsk) return; let g = 0; while (!m.finished && g++ < 200000) { if (openGate()) return; push(m.step({ auto: true })); } afterStep(); };
     $('#sp').onchange = e => { speed = +e.target.value; aSpeed = speed >= 1800 ? 1 : speed >= 900 ? 2 : 8; if (auto) { stop(); start(); } };
@@ -671,7 +707,7 @@
     return `<div class="card"><h2>${esc(title || 'Match awards')}</h2><div class="list">${list.map(a => `<div class="prow"><span class="nm">${AWI[a.k] || '🏅'} <b>${esc(S.AWARDS[a.k])}</b></span><span>${esc(a.name)} <span class="mut small">${esc(a.team || a.nation || '')}</span></span><span class="rt">${esc(a.d || '')}</span></div>`).join('')}</div></div>`;
   }
   function finish(m, o) {
-    if (!m._saved) { m._saved = true; if (!o.practice) S.recordMatch(m, o.tag, o.tournament); if (o.onDone) o.onDone(m); }
+    if (!m._saved) { m._saved = true; if (!o.practice) S.recordMatch(m, o.tag, o.tournament); if (o.onDone) o.onDone(m); if (o.pausedId) { S.get().paused = (S.get().paused || []).filter(x => x.id !== o.pausedId); S.save(); } }
     const card = S.cardOf(m);
     if (!$('#mx')) return;   // user navigated away; result is already saved
     $('#mx').innerHTML = `<div class="banner">${esc(m.result)}</div>${o.practice ? '<p class="small mut" style="text-align:center">Practice match: not saved to records.</p>' : ''}
@@ -978,11 +1014,7 @@
     picker($('#pk'), { team: sqT, fmt: T.format, title: 'Your XI (from your tournament squad of ' + sqT.players.length + ')', onStart: (xi, cap, opening, death) => {
       const oxi = aiXI(opp, T.format);
       openMatch({ opening, death, format: T.format, women: !!meT.women, pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], teams: [meT, opp], xis: [xi, oxi], caps: [cap, defaultCaptain(opp, oxi, T.format)], tag: T.name + ' · ' + stageName(f.stage), tournament: T.id, back: '#tournaments/' + T.id,
-        onDone: m => {
-          const ids = [T.me, oppId], w = m.winner == null ? null : ids[m.winner], me = sideOf(m, 0), op = sideOf(m, 1);
-          f.res = { winner: w, text: (w ? tname(w) + ' won' : m.result.indexOf('drawn') >= 0 ? 'Drawn' : 'Tied') + ' · ' + m.result, a: meFirst ? me : op, b: meFirst ? op : me, mid: T.matches && T.matches[0] ? T.matches[0].id : null };
-          advance(T); syncCompanion(T); S.save();
-        }, after: { label: 'Back to tournament', fn: () => { location.hash = '#tournaments/' + T.id; route(); } } });
+        fix: { tid: T.id, idx: T.fixtures.indexOf(f), meFirst, oppId }, onDone: fixtureDone(T, f, meFirst, oppId), after: { label: 'Back to tournament', fn: () => { location.hash = '#tournaments/' + T.id; route(); } } });
     } });
   }
 

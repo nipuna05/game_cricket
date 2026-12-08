@@ -42,3 +42,38 @@ details{border:1px solid var(--line);border-radius:8px;margin-bottom:8px;backgro
 details>div{padding:0 12px 12px}
 .pill{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
 .small{font-size:12px}
+
+/* ---- Visual polish ---- */
+body{background:radial-gradient(1200px 500px at 50% -120px,#1b3a2a 0%,var(--bg) 70%) no-repeat,var(--bg);min-height:100vh}
+.top{background:linear-gradient(180deg,#0d1a13,#08100c);box-shadow:0 2px 14px rgba(0,0,0,.45);backdrop-filter:blur(6px)}
+.brand{letter-spacing:.3px}
+nav a{transition:background .15s,color .15s}
+nav a:hover{background:rgba(255,255,255,.05)}
+nav a.on{background:linear-gradient(180deg,#24432f,#1b3326);box-shadow:inset 0 -2px 0 var(--acc)}
+h1{letter-spacing:.2px}
+.card{background:linear-gradient(180deg,#19302366,#16271e);box-shadow:0 4px 18px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.04);transition:border-color .2s,transform .2s}
+.grid>.card:hover{border-color:#3d6850}
+select,input{transition:border-color .15s,box-shadow .15s}
+select:focus,input:focus,button:focus-visible{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(74,222,128,.22)}
+button{transition:background .15s,border-color .15s,transform .08s,box-shadow .15s}
+button:hover:not(:disabled){background:#25402f;transform:translateY(-1px)}
+button:active:not(:disabled){transform:translateY(0)}
+button.pri{background:linear-gradient(180deg,#5ee891,#3fcf74);box-shadow:0 2px 10px rgba(74,222,128,.28)}
+button.pri:hover:not(:disabled){background:linear-gradient(180deg,#76f0a2,#4ade80);box-shadow:0 4px 14px rgba(74,222,128,.38)}
+tbody tr:nth-child(even) td{background:rgba(255,255,255,.018)}
+tbody tr:hover td{background:rgba(74,222,128,.07)}
+th{text-transform:uppercase;letter-spacing:.6px;font-size:11px}
+.prow{transition:background .12s}
+.prow:hover{background:#243f31;cursor:pointer}
+.tag{font-weight:600;letter-spacing:.3px}
+.big{text-shadow:0 2px 12px rgba(74,222,128,.25)}
+.banner{background:linear-gradient(135deg,#1f3d2d,#16271e);box-shadow:0 0 22px rgba(74,222,128,.18)}
+.chip{transition:transform .1s} .chip.c6{box-shadow:0 0 8px rgba(74,222,128,.5)} .chip.W{box-shadow:0 0 8px rgba(248,113,113,.5)}
+.list::-webkit-scrollbar,.comm::-webkit-scrollbar{width:9px}
+.list::-webkit-scrollbar-thumb,.comm::-webkit-scrollbar-thumb{background:#2f523f;border-radius:6px}
+.list::-webkit-scrollbar-track,.comm::-webkit-scrollbar-track{background:transparent}
+details{transition:border-color .15s} details[open]{border-color:#3d6850}
+summary{font-weight:600}
+@keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+main>*{animation:fadein .25s ease-out}
+@media(max-width:700px){.top{gap:8px;padding:8px 10px}nav a{padding:5px 7px;font-size:13px}main{padding:10px}}

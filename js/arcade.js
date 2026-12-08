@@ -745,7 +745,7 @@
     function bat(need, hud) {
       return new Promise(res => {
         S.freeHit = !!need.freeHit; S.review = null; S.cam = null; S.react = null; S.stroke = null; S.view = 'bat'; S.mode = 'bat'; S.blh = !!hud.blh; S.batter = { name: need.batter.name, color: hud.batColor }; S.bowler = { name: need.bowler.name, color: hud.bowlColor, type: need.bowler.type }; S.lh = !!hud.lh; S.rp = null;
-        S.fieldColor = hud.bowlColor; S.field = hud.field; S.hud = hud.hud; S.endFlip = (parseInt(String((hud.hud && hud.hud.l2) || '0'), 10) || 0) % 2 ? -1 : 1; S.post = null; S.swing = null; S.stumpHit = null; S.banner = null; S.ringOn = true; S.waitNote = ''; S.fw = { x: 0, z: 0, px: 0, pz: 0, t0: -9 };
+        S.fieldColor = hud.bowlColor; S.field = hud.field; S.hud = hud.hud; if (R3 && R3.setPitch) R3.setPitch(hud.pitch || 'balanced'); S.endFlip = (parseInt(String((hud.hud && hud.hud.l2) || '0'), 10) || 0) % 2 ? -1 : 1; S.post = null; S.swing = null; S.stumpHit = null; S.banner = null; S.ringOn = true; S.waitNote = ''; S.fw = { x: 0, z: 0, px: 0, pz: 0, t0: -9 };
         const r = Math.random(), len = need.bowlerType === 's' ? 4.5 + Math.random() * 2.5 : r < 0.08 ? 1.6 : r < 0.2 ? 9 : r < 0.35 ? 3.2 : 5.5 + Math.random() * 1.5;
         const delK = len < 2 ? 'yorker' : len > 8 ? 'bouncer' : 'good';
         const d = plan(need.bowlerType, delK, (Math.random() - 0.5) * 1.3, len, 0.3); S.d = d; S.bowlStart = now() + 0.5; d.tRel = S.bowlStart + d.runDur * 0.9 - 0 + 0; S.lastDel = delK;
@@ -782,7 +782,7 @@
     function bowl(need, hud) {
       return new Promise(res => {
         S.freeHit = !!need.freeHit; S.review = null; S.cam = null; S.react = null; S.view = 'bowl'; S.mode = 'bowl'; S.blh = !!hud.blh; S.lh = !!hud.lh; S.rp = null; S.batter = { name: need.batter.name, color: hud.batColor }; S.bowler = { name: need.bowler.name, color: hud.bowlColor, type: need.bowler.type };
-        S.fieldColor = hud.bowlColor; S.field = hud.field; S.hud = hud.hud; S.endFlip = (parseInt(String((hud.hud && hud.hud.l2) || '0'), 10) || 0) % 2 ? -1 : 1; S.post = null; S.swing = null; S.stumpHit = null; S.banner = null; S.d = null; S.ringOn = false; S.meter = null; S.waitNote = '';
+        S.fieldColor = hud.bowlColor; S.field = hud.field; S.hud = hud.hud; if (R3 && R3.setPitch) R3.setPitch(hud.pitch || 'balanced'); S.endFlip = (parseInt(String((hud.hud && hud.hud.l2) || '0'), 10) || 0) % 2 ? -1 : 1; S.post = null; S.swing = null; S.stumpHit = null; S.banner = null; S.d = null; S.ringOn = false; S.meter = null; S.waitNote = '';
         const opts = need.options.filter(k => k !== 'bouncer' || need.bouncers < 2); S.delivery = opts.indexOf(S.delivery) >= 0 ? S.delivery : opts[0]; S.target = { x: S.target.x || 0, z: IDEAL[S.delivery] || 6 };
         S.bowlResolve = res; S.bowlNeed = need; S.bowlOpts = opts; bowlControls(opts);
       });

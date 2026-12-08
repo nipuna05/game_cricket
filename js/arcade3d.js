@@ -24,7 +24,26 @@
     const grassTex = canvasTex(1024, 1024, (g, w, h) => { const R = w / 2; for (let i = 26; i >= 0; i--) { g.beginPath(); g.arc(R, R, R * (i + 1) / 27, 0, 7); g.fillStyle = i % 2 ? '#25813f' : '#2e9249'; g.fill(); } for (let i = 0; i < 9000; i++) { g.fillStyle = 'rgba(' + (rnd() < 0.5 ? '0,40,10' : '120,200,120') + ',' + (0.05 + rnd() * 0.08).toFixed(2) + ')'; g.fillRect(rnd() * w, rnd() * h, 2, 2); } });
     const crowdTex = canvasTex(2048, 256, (g, w, h) => { g.fillStyle = '#1b2233'; g.fillRect(0, 0, w, h); const sh = ['#e5e7eb', '#f59e0b', '#38bdf8', '#ef4444', '#a3e635', '#c084fc', '#fb7185', '#2563eb'], sk = ['#e0ac82', '#c58c66', '#8d5a3b', '#f1c9a5']; for (let row = 0; row < 14; row++) { const y = 10 + row * 17; g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, y + 14, w, 3); for (let x = (row % 2) * 5; x < w; x += 10) { if (rnd() < 0.9) { g.fillStyle = sh[(rnd() * sh.length) | 0]; g.fillRect(x, y + 6, 7, 9); g.fillStyle = sk[(rnd() * sk.length) | 0]; g.beginPath(); g.arc(x + 3.5, y + 4, 3.1, 0, 7); g.fill(); } } } }, [6, 1]);
     const adTex = canvasTex(1024, 64, (g, w, h) => { const ads = ['#c026d3', '#0ea5e9', '#f97316', '#16a34a', '#e11d48', '#eab308']; for (let i = 0; i < 16; i++) { g.fillStyle = ads[i % 6]; g.fillRect(i * 64, 0, 64, h); g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(i * 64 + 8, 16, 30, 8); g.fillRect(i * 64 + 8, 32, 46, 6); g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(i * 64, 0, 2, h); } }, [4, 1]);
-    const pitchTex = canvasTex(256, 1024, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#a58c58'); gr.addColorStop(0.5, '#bfa674'); gr.addColorStop(1, '#a98f5c'); g.fillStyle = gr; g.fillRect(0, 0, w, h); [0.12, 0.88].forEach(py => { g.fillStyle = 'rgba(96,74,40,.1)'; g.beginPath(); g.ellipse(w / 2, h * py, 46, 52, 0, 0, 7); g.fill(); }); for (let i = 0; i < 400; i++) { g.fillStyle = 'rgba(90,70,35,' + (0.04 + rnd() * 0.06).toFixed(2) + ')'; g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 6, 1); } g.strokeStyle = 'rgba(80,60,30,.3)'; for (let i = 0; i < 9; i++) { g.beginPath(); const x0 = 40 + rnd() * 170, y0 = 120 + rnd() * 780; g.moveTo(x0, y0); g.lineTo(x0 + 18 * (rnd() - 0.5), y0 + 30 + rnd() * 40); g.stroke(); } });
+    /* the pitch surface changes with the pitch type: balanced (brown), flat (hard and pale), green (grass cover, seam), dusty (dry, cracked, worn) */
+    const PITCH_LOOK = {
+      balanced: { c: ['#a58c58', '#bfa674', '#a98f5c'], crack: 9, wear: 'rgba(96,74,40,.1)', grass: 0 },
+      flat: { c: ['#b39a66', '#cdb685', '#b39a66'], crack: 3, wear: 'rgba(110,86,50,.07)', grass: 0 },
+      green: { c: ['#86a34e', '#a6bf68', '#86a34e'], crack: 2, wear: 'rgba(120,110,60,.18)', grass: 1 },
+      dusty: { c: ['#c9b387', '#dac9a0', '#c4ad80'], crack: 26, wear: 'rgba(120,92,55,.2)', grass: 0 }
+    };
+    const pitchTexCache = {};
+    function pitchTexFor(type) {
+      const k = PITCH_LOOK[type] ? type : 'balanced'; if (pitchTexCache[k]) return pitchTexCache[k]; const L = PITCH_LOOK[k];
+      return pitchTexCache[k] = canvasTex(256, 1024, (g, w, h) => {
+        const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, L.c[0]); gr.addColorStop(0.5, L.c[1]); gr.addColorStop(1, L.c[2]); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+        [0.12, 0.88].forEach(py => { g.fillStyle = L.wear; g.beginPath(); g.ellipse(w / 2, h * py, 46, 52, 0, 0, 7); g.fill(); });
+        for (let n = 0; n < 400; n++) { g.fillStyle = 'rgba(90,70,35,' + (0.04 + rnd() * 0.06).toFixed(2) + ')'; g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 6, 1); }
+        if (L.grass) { for (let n = 0; n < 1400; n++) { const gx = rnd() * w, gy = rnd() * h; g.strokeStyle = rnd() < 0.5 ? 'rgba(60,110,40,.35)' : 'rgba(150,185,90,.3)'; g.beginPath(); g.moveTo(gx, gy); g.lineTo(gx + (rnd() - 0.5) * 3, gy - 4 - rnd() * 6); g.stroke(); } g.fillStyle = 'rgba(150,120,70,.16)'; g.fillRect(w * 0.3, h * 0.04, w * 0.4, h * 0.14); g.fillRect(w * 0.3, h * 0.82, w * 0.4, h * 0.14); }
+        g.strokeStyle = k === 'dusty' ? 'rgba(70,50,25,.5)' : 'rgba(80,60,30,.3)'; g.lineWidth = k === 'dusty' ? 1.5 : 1;
+        for (let n = 0; n < L.crack; n++) { g.beginPath(); const x0 = 30 + rnd() * 190, y0 = 100 + rnd() * 800; g.moveTo(x0, y0); g.lineTo(x0 + 18 * (rnd() - 0.5), y0 + 30 + rnd() * 70); if (k === 'dusty' && rnd() < 0.5) g.lineTo(x0 + 26 * (rnd() - 0.5), y0 + 80 + rnd() * 70); g.stroke(); }
+        g.lineWidth = 1;
+      });
+    }
     const blobTex = canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 2, 32, 32, 30); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
     const glowTex = canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(255,248,215,.95)'); gr.addColorStop(0.3, 'rgba(255,244,200,.35)'); gr.addColorStop(1, 'rgba(255,244,200,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
     const ballTex = canvasTex(128, 64, (g, w, h) => { g.fillStyle = '#c4112f'; g.fillRect(0, 0, w, h); g.fillStyle = '#ff7a90'; g.fillRect(0, 0, w, 20); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke(); g.setLineDash([4, 3]); g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, h / 2 - 5); g.lineTo(w, h / 2 - 5); g.moveTo(0, h / 2 + 5); g.lineTo(w, h / 2 + 5); g.stroke(); });
@@ -39,7 +58,7 @@
     const stands = new T.Mesh(new T.CylinderGeometry(112, 76, 34, 96, 1, true), new T.MeshBasicMaterial({ map: crowdTex, side: T.BackSide, color: 0x80869a })); stands.position.set(CX, 17, CZ); scene.add(stands);
     const roof = new T.Mesh(new T.RingGeometry(108, 124, 96), new T.MeshBasicMaterial({ color: 0x0c111a, side: T.DoubleSide })); roof.rotation.x = -Math.PI / 2; roof.position.set(CX, 36, CZ); scene.add(roof);
     for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2, x = CX + Math.cos(a) * 104, z = CZ + Math.sin(a) * 104; const pole = new T.Mesh(new T.CylinderGeometry(0.7, 1.1, 60, 8), new T.MeshLambertMaterial({ color: 0x242b39 })); pole.position.set(x, 30, z); scene.add(pole); const head = new T.Mesh(new T.BoxGeometry(14, 7, 2), new T.MeshBasicMaterial({ color: 0xfff7d6, fog: false })); head.position.set(x, 62, z); head.lookAt(CX, 20, CZ); scene.add(head); const sp = new T.Sprite(new T.SpriteMaterial({ map: glowTex, blending: T.AdditiveBlending, depthWrite: false, fog: false })); sp.scale.set(70, 70, 1); sp.position.set(x, 62, z); scene.add(sp); }
-    const pitch = new T.Mesh(new T.PlaneGeometry(3.05, PL + 4.4), new T.MeshLambertMaterial({ map: pitchTex })); pitch.rotation.x = -Math.PI / 2; pitch.position.set(0, 0.01, PL / 2); scene.add(pitch);
+    const pitch = new T.Mesh(new T.PlaneGeometry(3.05, PL + 4.4), new T.MeshLambertMaterial({ map: pitchTexFor('balanced') })); pitch.rotation.x = -Math.PI / 2; pitch.position.set(0, 0.01, PL / 2); scene.add(pitch);
     const lineMat = new T.MeshBasicMaterial({ color: 0xffffff });
     /* creases: bowling crease (short, 2.64 m, through the stumps), popping crease (long, 7.32 m, 1.22 m in front), return creases (2.44 m from the bowling crease, beyond the popping crease) */
     [[0, 1.22, 1], [PL, PL - 1.22, -1]].forEach(zz => {
@@ -210,7 +229,9 @@
       renderer.render(scene, camera);
     }
     function dispose() { try { renderer.dispose(); } catch (e) { } }
-    return { canvas, render, dispose, scene, camera, figs };
+    let curPitch = 'balanced';
+    function setPitch(type) { if (type === curPitch) return; curPitch = type; pitch.material.map = pitchTexFor(type); pitch.material.needsUpdate = true; }
+    return { canvas, render, dispose, scene, camera, figs, setPitch };
   }
   root.Arcade3D = { create };
 })(typeof window !== 'undefined' ? window : this);

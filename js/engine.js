@@ -334,6 +334,18 @@
       if (inn._ex != null && cand.some(p => p.id !== inn._ex)) cand = cand.filter(p => p.id !== inn._ex);
       if (!cand.length) cand = squad.filter(p => p.id !== inn.lastBowler);
       if (!cand.length) cand = inn.fielders.filter(p => p.id !== inn.lastBowler);
+      /* the user's plan for the closing overs always wins; and the overs before it never use up a planned bowler's quota or put him on just before his slot */
+      const dpl = !f.test && !inn.superOver && this.death ? this.death[inn.fielders === this.xi[0] ? 0 : 1] : null;
+      if (dpl && dpl.some(Boolean)) {
+        const N = deathN(f), sl = Math.floor(inn.balls / 6) - (f.overs - N), bowledB = q => (inn.bowl[q.id] ? inn.bowl[q.id].balls : 0) / 6;
+        if (sl < N) {
+          const from = Math.max(0, sl), nextId = dpl[from], keep = cand.filter(q => {
+            const need = dpl.slice(from).filter(x => x === q.id).length - (sl >= 0 && dpl[sl] === q.id ? 1 : 0);
+            return !(need > 0 && (f.maxBowler - bowledB(q) - 1 < need || (sl < 0 && nextId === q.id && sl === -1)));
+          });
+          if (sl < 0 && keep.length) cand = keep; else if (sl >= 0) { const fd = dpl[sl]; if (fd) { const q = squad.find(x => x.id === fd && x.id !== inn.lastBowler && bowledB(x) < f.maxBowler); if (q) return q; } }
+        }
+      }
       const dpid = this.deathPick(inn); if (dpid) { const forcedD = cand.find(p => p.id === dpid); if (forcedD) return forcedD; }   // the user's plan for the last 4 overs
       const oid = this.openingFor(inn);
       if (!inn.superOver && over < 2 && oid && oid[over]) { const forced = cand.find(p => p.id === oid[over]); if (forced) return forced; }

@@ -615,7 +615,7 @@
   /* ---------- tournaments (each keeps its own records) ---------- */
   const TT = { league: 'League (round robin + play-offs)', groups: 'World Cup style (2 groups + semi-finals + final)', knockout: 'Knockout (single elimination)', series: 'Bilateral series / Championship (2 teams)' };
   const tfmt = (type, cat) => ['T10'].concat(CATFMT[cat]).filter(k => !(E.FORMATS[k].test && (type === 'groups' || type === 'knockout'))).concat('CUSTOM');
-  const TS = { pool: { S: true, A: false, U: false }, squad: null, ov: 15, name: '', cat: 'MEN', type: 'league', format: 'T20', teams: null, me: '', n: 3, career: false };
+  const TS = { comp: false, pool: { S: true, A: false, U: false }, squad: null, ov: 15, name: '', cat: 'MEN', type: 'league', format: 'T20', teams: null, me: '', n: 3, career: false };
   const stageName = s => ({ L: 'League', SF: 'Semi-final', F: 'Final', QF: 'Quarter-final' }[s] || s);
   const tname = id => (teamById(id) || { name: id }).name;
   function tournaments() {
@@ -685,10 +685,11 @@
           <span class="mut small">${pool.length} players available. You pick your XI from this squad for every match.</span></div>
           <div class="list" style="max-height:260px;overflow:auto;margin-top:6px">${pool.map(p => `<label class="prow" style="color:var(--txt);cursor:pointer"><span class="nm"><input type="checkbox" class="sqp" value="${p.id}" ${TS.squad.includes(p.id) ? 'checked' : ''}> ${esc(p.name)}${p.keeper && p.role !== 'WK' ? ' (keeps)' : ''}${p.pool ? ' <span class="mut small">(' + (p.pool === 'A' ? 'A team' : 'U19') + ')</span>' : ''}</span><span class="tag ${p.role}">${p.role}</span><span class="mut small">${p.bat}/${p.bowl}</span></label>`).join('')}</div>`;
       })()}
+      ${(() => { const ok = compOk(); return ok ? `<label style="color:var(--txt);display:block;margin:6px 0"><input type="checkbox" id="tcomp" ${TS.comp ? 'checked' : ''}> Also run the A-team matches alongside (each main match is played together with the same match between the A teams, e.g. India A v Australia A; same format, auto-played, with its own table and records)</label>` : ''; })()}
       <label style="color:var(--txt)"><input type="checkbox" id="tcar" ${TS.career ? 'checked' : ''}> Also count these matches in the main career player/team records (off = kept only in this tournament)</label>
       <div style="margin-top:10px"><button class="pri" id="tgo">Create tournament</button> <a href="#tournaments"><button>Cancel</button></a></div><div id="te" class="err"></div></div>`;
-    const keep = () => { TS.name = $('#tn').value; TS.type = $('#tt').value; TS.me = $('#tme').value; TS.format = $('#tf').value; if ($('#tov')) TS.ov = +E.customKey($('#tov').value).slice(1); TS.me = $('#tme').value; if ($('#tm')) TS.n = +$('#tm').value || 3; TS.career = $('#tcar').checked; TS.teams = [...document.querySelectorAll('.tc:checked')].map(x => x.value); };
-    $('#tt').onchange = () => { keep(); tourSetup(); }; $('#tcar').onchange = keep;
+    const keep = () => { TS.name = $('#tn').value; TS.type = $('#tt').value; TS.me = $('#tme').value; TS.format = $('#tf').value; if ($('#tov')) TS.ov = +E.customKey($('#tov').value).slice(1); TS.me = $('#tme').value; if ($('#tm')) TS.n = +$('#tm').value || 3; TS.career = $('#tcar').checked; TS.comp = !!($('#tcomp') && $('#tcomp').checked); TS.teams = [...document.querySelectorAll('.tc:checked')].map(x => x.value); };
+    $('#tt').onchange = () => { keep(); tourSetup(); }; $('#tcar').onchange = keep; if ($('#tcomp')) $('#tcomp').onchange = keep;
     $('#tcat').onchange = () => { keep(); TS.cat = $('#tcat').value; TS.teams = null; TS.me = ''; TS.squad = null; tourSetup(); };
     view.querySelectorAll('[data-grp]').forEach(b => b.onclick = () => { keep(); TS.teams = (Object.values(groups)[+b.dataset.grp]).map(t => t.id); tourSetup(); });
     $('#tn').onchange = keep; $('#tme').onchange = () => { keep(); TS.squad = null; TS.pool = { S: true, A: false, U: false }; tourSetup(); };
@@ -713,7 +714,12 @@
       if (TS.me) { const se = squadErrors(teamById(TS.me), TS.squad || [], squadRule({ name: TS.name, cat: TS.cat, format: fmK }), fmK); if (se.length) return err(se[0]); }
       const T = Object.assign(S.cont(), { id: 'T' + Date.now(), cat: TS.cat, n: TS.n, career: TS.career, name: TS.name.trim(), type: TS.type, format: TS.format === 'CUSTOM' ? E.customKey(TS.ov) : TS.format, teamIds: TS.teams.slice(), me: TS.me || null, squad: TS.me ? TS.squad.slice() : null, fixtures: [], champion: null, done: false, created: Date.now(), pending: [], groups: null });
       buildFixtures(T);
-      S.get().tournaments.push(T); S.save(); TS.name = ''; TS.teams = null; TS.squad = null; location.hash = '#tournaments/' + T.id;
+      S.get().tournaments.push(T);
+      if (TS.comp && compOk()) {   // companion A-team tournament, same format and type, played in step with this one
+        const C = Object.assign(S.cont(), { id: T.id + 'A', cat: T.cat, n: T.n, career: false, name: T.name + ' · A teams', type: T.type, format: T.format, teamIds: T.teamIds.map(id => id + '_A'), me: null, squad: null, fixtures: [], champion: null, done: false, created: Date.now(), pending: [], groups: null, parent: T.id });
+        buildFixtures(C); T.companion = C.id; S.get().tournaments.push(C);
+      }
+      S.save(); TS.name = ''; TS.teams = null; TS.squad = null; TS.comp = false; location.hash = '#tournaments/' + T.id;
     };
   }
   function rr(ids, group) {
@@ -726,6 +732,19 @@
   const roundName = n => n === 2 ? 'F' : n === 4 ? 'SF' : n === 8 ? 'QF' : 'R' + n;
   function koRound(T, ids) {   // pair a round; odd teams get byes handled by caller
     const p = []; for (let i = 0; i + 1 < ids.length; i += 2) p.push({ a: ids[i], b: ids[i + 1], stage: roundName(ids.length), res: null }); return p;
+  }
+  /* the A-team companion is offered for series and leagues of national sides that all have an A team */
+  function compOk() {
+    if (!(TS.cat === 'MEN' || TS.cat === 'WOMEN') || !(TS.type === 'series' || TS.type === 'league') || !TS.teams || TS.teams.length < 2) return false;
+    const ids = new Set(teamList().map(t => t.id));
+    return TS.teams.every(id => ids.has(id + '_A') && !(teamById(id) || {}).gen);
+  }
+  /* play the companion's matches in step with the main tournament: one A-team match for every main match, and the rest once the main event is over */
+  function syncCompanion(T) {
+    if (!T.companion) return; const C = S.get().tournaments.find(x => x.id === T.companion); if (!C || C.done) return;
+    const played = x => x.fixtures.filter(f => f.res).length; let g = 0;
+    while ((played(C) < played(T) || T.done) && g++ < 400) { const n = C.fixtures.find(f => !f.res); if (!n) break; simFixture(C, n); advance(C); }
+    S.save();
   }
   function buildFixtures(T) {
     if (T.type === 'league') T.fixtures = rr(T.teamIds);
@@ -782,7 +801,7 @@
     const table = (title, ids, group) => `<div class="card"><h2>${title}</h2><table><tr><th>#</th><th class="l">Team</th><th>P</th><th>W</th><th>L</th>${test ? '<th>D</th>' : '<th>NRR</th>'}<th>Pts</th></tr>
       ${standings(T, ids, group).map((x, i) => `<tr class="${x.id === T.me ? 'me' : ''}"><td>${i + 1}</td><td class="l">${esc(tname(x.id))}</td><td>${x.p}</td><td>${x.w}</td><td>${x.l}</td>${test ? '<td>' + x.d + '</td>' : '<td>' + (x.nrr >= 0 ? '+' : '') + f1(x.nrr) + '</td>'}<td><b>${x.pts}</b></td></tr>`).join('')}</table></div>`;
     const tables = T.type === 'league' ? table('Points table', T.teamIds) : T.type === 'groups' ? table('Group A', T.groups.A, 'A') + table('Group B', T.groups.B, 'B') : '';
-    view.innerHTML = `<h1>${esc(T.name)} <span class="tag">${E.FORMATS[T.format].name}</span></h1><div class="mut small">${esc(TT[T.type])} · Records of this tournament are stored separately${T.career ? ' (also counted in career records)' : ''}.</div>
+    view.innerHTML = `<h1>${esc(T.name)} <span class="tag">${E.FORMATS[T.format].name}</span></h1><div class="mut small">${esc(TT[T.type])} · Records of this tournament are stored separately${T.career ? ' (also counted in career records)' : ''}.${T.companion ? ' A-team companion: <a href="#tournaments/' + T.companion + '">open it</a> (played in step with this one).' : ''}${T.parent ? ' Played alongside <a href="#tournaments/' + T.parent + '">' + esc((S.tournament(T.parent) || {}).name || 'the main tournament') + '</a>.' : ''}</div>
       ${T.done ? `<div class="banner">${T.champion ? '🏆 ' + esc(tname(T.champion)) + (T.type === 'series' ? ' win the series (' + esc(T.summary) + ')' : ' are the champions!') : 'Series drawn (' + esc(T.summary) + ')'}</div>` : ''}
       ${T.done && T.awards && T.awards.length ? awardsHTML(T.awards, 'Tournament awards') : ''}
       <div class="card"><div class="row">${next ? `<span>Next: <b>${esc(tname(next.a))} v ${esc(tname(next.b))}</b> <span class="tag">${esc(stageName(next.stage))}${next.group ? ' · Group ' + next.group : ''}</span></span>
@@ -791,9 +810,9 @@
       <div class="grid g2"><div>${tables || '<div class="card"><h2>Format</h2><div class="mut">' + esc(TT[T.type]) + '</div></div>'}</div>
       <div class="card"><h2>Fixtures &amp; results</h2><div class="list" style="max-height:460px">${T.fixtures.map(f => `<div class="prow ${T.me && (f.a === T.me || f.b === T.me) ? 'hl' : ''}"><span class="tag">${esc(stageName(f.stage))}${f.group ? ' ' + f.group : ''}</span><span class="nm">${esc(tname(f.a))} v ${esc(tname(f.b))}</span><span class="small ${f.res ? '' : 'mut'}">${f.res ? esc(f.res.text) : 'pending'}</span></div>`).join('')}</div></div></div>`;
     $('#lrec').onclick = () => { RC.scope = T.id; location.hash = '#records'; };
-    $('#ldel').onclick = () => { if (confirm('Delete this tournament and its records?')) { S.get().tournaments = S.get().tournaments.filter(x => x.id !== T.id); S.save(); location.hash = '#tournaments'; } };
+    $('#ldel').onclick = () => { if (confirm('Delete this tournament' + (T.companion ? ' and its A-team companion' : '') + ' and their records?')) { S.get().tournaments = S.get().tournaments.filter(x => x.id !== T.id && x.id !== T.companion); S.save(); location.hash = '#tournaments'; } };
     if (!next) return;
-    const simOne = f => { simFixture(T, f); advance(T); S.save(); };
+    const simOne = f => { simFixture(T, f); advance(T); syncCompanion(T); S.save(); };
     $('#ln').onclick = () => mine ? playMine(T, next) : (simOne(next), tourView(T));
     if (T.me) $('#lme').onclick = () => { let g = 0; while (g++ < 800) { const n = T.fixtures.find(f => !f.res); if (!n || n.a === T.me || n.b === T.me) break; simOne(n); } tourView(T); };
     $('#lall').onclick = () => { let g = 0; while (g++ < 800) { const n = T.fixtures.find(f => !f.res); if (!n) break; simOne(n); } tourView(T); };
@@ -825,7 +844,7 @@
         onDone: m => {
           const ids = [T.me, oppId], w = m.winner == null ? null : ids[m.winner], me = sideOf(m, 0), op = sideOf(m, 1);
           f.res = { winner: w, text: (w ? tname(w) + ' won' : m.result.indexOf('drawn') >= 0 ? 'Drawn' : 'Tied') + ' · ' + m.result, a: meFirst ? me : op, b: meFirst ? op : me };
-          advance(T); S.save();
+          advance(T); syncCompanion(T); S.save();
         }, after: { label: 'Back to tournament', fn: () => { location.hash = '#tournaments/' + T.id; route(); } } });
     } });
   }

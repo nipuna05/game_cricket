@@ -124,11 +124,11 @@ HUNW|WEF|Welsh Fire Women|#b91c1c|Sarah Bryce.K~Ella McCaughan.Bs~Rhianna Southb
     const nations = D.build(), teams = [];
     const byName = {};
     Object.values(nations).forEach(n => {
-      teams.push({ id: n.id, name: n.name, color: n.color, cat: 'MEN', group: 'International', players: n.players });
+      teams.push({ id: n.id, name: n.name, color: n.color, cat: 'MEN', group: n.assoc ? 'Associate nations (ODI & T20 only)' : 'International', assoc: !!n.assoc, players: n.players });
       n.players.forEach(p => { byName[norm(p.name)] = p; });
     });
     /* Sri Lanka: rated a little higher so the side sits mid-table rather than near the bottom */
-    const FLATTEN = 1;
+    const FLATTEN = 1, ASSOC_PULL = 0.7;   // associates (NED, SCO, USA...) move 70% of the way to the Test-nation average, so they are clear underdogs but can still win
     const boost = { SL: [2, 3], RSA: [2, 2], NZL: [1, 1], PAK: [1, 1] };
     teams.forEach(t => { const b = boost[t.id]; if (b && t.cat === 'MEN') t.players.forEach(p => { p.bat = Math.min(92, p.bat + (p.bat >= 15 ? b[0] : 0)); p.bowl = Math.min(92, p.bowl + (p.bowl >= 25 ? b[1] : 0)); }); });
     // death-over specialists: the captain saves them for the last overs (and uses one or two early overs at most)
@@ -136,10 +136,10 @@ HUNW|WEF|Welsh Fire Women|#b91c1c|Sarah Bryce.K~Ella McCaughan.Bs~Rhianna Southb
     teams.forEach(t => t.players.forEach(p => { if (DEATH.has(p.name)) p.death = true; }));
     // flatten the table: pull every national side towards the average strength of its category so any team can beat any team
     ['MEN', 'WOMEN'].forEach(cat => {
-      const ts = teams.filter(t => t.cat === cat);
+      const ts = teams.filter(t => t.cat === cat && !t.assoc);   // associate nations are pulled only part-way (below)
       const str = t => { const v = t.players.map(p => p.role === 'BWL' ? p.bowl : p.role === 'AR' ? (p.bat + p.bowl) / 2 + 8 : p.bat).sort((x, y) => y - x).slice(0, 11); return v.reduce((x, y) => x + y, 0) / v.length; };
       const m = ts.reduce((x, t) => x + str(t), 0) / (ts.length || 1);
-      ts.forEach(t => { const d = Math.round((m - str(t)) * FLATTEN); if (d) t.players.forEach(p => { if (p.bat >= 15) p.bat = Math.max(15, Math.min(92, p.bat + d)); if (p.bowl >= 25) p.bowl = Math.max(25, Math.min(92, p.bowl + d)); }); });
+      ts.concat(teams.filter(t => t.cat === cat && t.assoc)).forEach(t => { const d = Math.round((m - str(t)) * (t.assoc ? ASSOC_PULL : FLATTEN)); if (d) t.players.forEach(p => { if (p.bat >= 15) p.bat = Math.max(15, Math.min(92, p.bat + d)); if (p.bowl >= 25) p.bowl = Math.max(25, Math.min(92, p.bowl + d)); }); });
     });
     const alias = { stevensmith: 'stevesmith', shaheenshahafridi: 'shaheenafridi', sufyanmoqim: 'sufiyanmuqeem', nangeyaliakhan: 'nangeyaliakharote', amghazanfar: 'allahghazanfar', kusalperera: 'kusalperera' };
     const find = nm => byName[alias[norm(nm)] || norm(nm)];

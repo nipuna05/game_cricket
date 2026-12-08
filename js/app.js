@@ -22,11 +22,12 @@
   function teamList() {
     const l = allTeams();
     return l.concat([
-      { id: 'DREAM', name: "Dream XI (all men's internationals)", color: '#a855f7', cat: 'MEN', group: 'Dream teams', players: l.filter(t => t.cat === 'MEN').flatMap(t => t.players) },
+      { id: 'DREAM', name: "Dream XI (all men's internationals)", color: '#a855f7', cat: 'MEN', group: 'Dream teams', players: l.filter(t => t.cat === 'MEN' && !t.assoc).flatMap(t => t.players) },
       { id: 'DREAM_W', name: "Dream XI (all women's internationals)", color: '#a855f7', cat: 'WOMEN', women: true, group: 'Dream teams', players: l.filter(t => t.cat === 'WOMEN').flatMap(t => t.players) }]);
   }
-  const teamOptions = (cat, sel, only) => {
-    const g = {}; teamList().filter(t => t.cat === cat && (!only || only(t))).forEach(t => (g[t.group] = g[t.group] || []).push(t));
+  const teamOptions = (cat, sel, only, fmt) => {
+    const noAssoc = /^TEST/.test(fmt || '');   // associate nations do not play Tests
+    const g = {}; teamList().filter(t => t.cat === cat && (!only || only(t)) && !(noAssoc && t.assoc)).forEach(t => (g[t.group] = g[t.group] || []).push(t));
     return Object.entries(g).map(([k, v]) => `<optgroup label="${esc(k)}">${v.map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</optgroup>`).join('');
   };
   const catOptions = sel => Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${v}</option>`).join('');
@@ -56,6 +57,15 @@
     AFG: { t: ['Hashmatullah Shahidi'], o: ['Hashmatullah Shahidi'], x: ['Rashid Khan'] },
     IRE: { t: ['Paul Stirling'], o: ['Paul Stirling', 'Andy Balbirnie'], x: ['Paul Stirling', 'Andy Balbirnie'] },
     ZIM: { t: ['Craig Ervine'], o: ['Craig Ervine', 'Sikandar Raza'], x: ['Sikandar Raza', 'Craig Ervine'] },
+    NED: { o: ['Scott Edwards'], x: ['Scott Edwards'] },
+    SCO: { o: ['Richie Berrington'], x: ['Richie Berrington'] },
+    USA: { o: ['Monank Patel'], x: ['Monank Patel'] },
+    NEP: { o: ['Rohit Paudel'], x: ['Rohit Paudel'] },
+    UAE: { o: ['Muhammad Waseem'], x: ['Muhammad Waseem'] },
+    NAM: { o: ['Gerhard Erasmus'], x: ['Gerhard Erasmus'] },
+    OMA: { o: ['Jatinder Singh'], x: ['Jatinder Singh'] },
+    CAN: { o: ['Saad bin Zafar'], x: ['Saad bin Zafar'] },
+    PNG: { o: ['Assad Vala'], x: ['Assad Vala'] },
     W_INDW: { a: ['Harmanpreet Kaur'] }, W_AUSW: { a: ['Alyssa Healy', 'Tahlia McGrath'] }, W_ENGW: { a: ['Heather Knight', 'Nat Sciver-Brunt'] },
     W_RSAW: { a: ['Laura Wolvaardt'] }, W_NZLW: { a: ['Sophie Devine', 'Amelia Kerr'] }, W_PAKW: { a: ['Fatima Sana'] }, W_SLW: { a: ['Chamari Athapaththu'] },
     W_WIW: { a: ['Hayley Matthews'] }, W_BANW: { a: ['Nigar Sultana'] }, W_IREW: { a: ['Gaby Lewis'] }
@@ -188,6 +198,7 @@
     if (!inCat.some(t => t.id === AS.me)) AS.me = inCat[0].id;
     if (!inCat.some(t => t.id === AS.opp) || AS.opp === AS.me) AS.opp = (inCat.find(t => t.id !== AS.me) || inCat[0]).id;
     const fl = CATFMT[AS.cat].concat('CUSTOM', 'PRACTICE'); if (fl.indexOf(AS.fmt) < 0) AS.fmt = fl[0];
+    if (/^TEST/.test(AS.fmt)) { const isA = id => (teamList().find(t => t.id === id) || {}).assoc; if (isA(AS.me)) AS.me = 'IND'; if (isA(AS.opp)) AS.opp = 'AUS'; }
     const me = teamById(AS.me), pls = me.players.slice().sort((a, b) => rating(b) - rating(a)); if (!pls.some(p => p.id === AS.pid)) AS.pid = pls[0].id;
     view.innerHTML = `<h1>Play as a player</h1><div class="card"><p class="mut">Pick one player, or the whole team, and play the innings and the overs yourself, from a behind-the-batter view with animated characters. Time your shots to score, aim and release your deliveries to take wickets. Every other ball is simulated.</p>
       <div class="row"><div><label>Category</label><select id="ac">${catOptions(AS.cat)}</select></div>
@@ -195,8 +206,8 @@
       ${AS.fmt === 'CUSTOM' || AS.fmt === 'PRACTICE' ? `<div><label>Overs (${AS.fmt === 'PRACTICE' ? 1 : 2}-50)</label><input id="aov" type="number" min="${AS.fmt === 'PRACTICE' ? 1 : 2}" max="50" value="${AS.ov}" style="width:80px"></div>` : ''}
       ${AS.fmt === 'PRACTICE' ? `<div><label>Practise</label><select id="apm"><option value="both" ${AS.pm === 'both' || !AS.pm ? 'selected' : ''}>Batting and bowling</option><option value="bat" ${AS.pm === 'bat' ? 'selected' : ''}>Batting only</option><option value="bowl" ${AS.pm === 'bowl' ? 'selected' : ''}>Bowling only</option></select></div><div><label>Wickets</label><select id="apw"><option value="normal" ${AS.pw !== 'unl' ? 'selected' : ''}>Normal (10)</option><option value="unl" ${AS.pw === 'unl' ? 'selected' : ''}>Unlimited (keep batting)</option></select></div>` : ''}
       <div><label>Pitch</label><select id="ap">${Object.entries(E.PITCHES).map(([k, v]) => `<option value="${k}" ${k === AS.pitch ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-      <div><label>Your team</label><select id="am">${teamOptions(AS.cat, AS.me)}</select></div>
-      <div><label>Opponent</label><select id="ao">${teamOptions(AS.cat, AS.opp)}</select></div>
+      <div><label>Your team</label><select id="am">${teamOptions(AS.cat, AS.me, null, AS.fmt)}</select></div>
+      <div><label>Opponent</label><select id="ao">${teamOptions(AS.cat, AS.opp, null, AS.fmt)}</select></div>
       <div><label>Play as</label><select id="amode"><option value="one" ${AS.mode !== 'team' ? 'selected' : ''}>One player</option><option value="team" ${AS.mode === 'team' ? 'selected' : ''}>Whole team (every batter and every over)</option></select></div>
       ${AS.mode === 'team' ? '' : `<div><label>Your player</label><select id="apl">${pls.map(p => `<option value="${p.id}" ${p.id === AS.pid ? 'selected' : ''}>${esc(p.name)} (${p.role} ${p.bat}/${p.bowl})</option>`).join('')}</select></div>`}
       <div style="align-self:end"><button id="axp">Choose XI, order &amp; bowlers</button> <span id="axs" class="small mut"></span></div>
@@ -299,8 +310,8 @@
     const ids = (cat, lg) => teamList().filter(t => t.cat === cat && (!lg || t.league === lg)).map(t => t.id);
     const lg = (cat, code, name, fmt) => ({ title: name, note: ids(cat, code).length + ' teams · league + play-offs · ' + fmt, name, cat, type: 'league', format: fmt, teams: ids(cat, code) });
     return [
-      { title: "ICC Men's Cricket World Cup 2027 (ODI)", note: '12 of the 14 real teams (USA, Scotland, Netherlands, Oman are not in the game) · 2 groups, semi-finals, final', name: "ICC Men's Cricket World Cup 2027", cat: 'MEN', type: 'groups', format: 'ODI', teams: ['RSA', 'ZIM', 'IND', 'AUS', 'ENG', 'NZL', 'PAK', 'SL', 'BAN', 'AFG', 'WI', 'IRE'] },
-      { title: "ICC Men's T20 World Cup", note: 'all 12 nations in the game (the real event has 20) · 2 groups, semi-finals, final', name: "ICC Men's T20 World Cup", cat: 'MEN', type: 'groups', format: 'T20', teams: MEN12 },
+      { title: "ICC Men's Cricket World Cup 2027 (ODI)", note: 'all 14 real teams (incl. USA, Scotland, Netherlands, Oman) · 2 groups, semi-finals, final', name: "ICC Men's Cricket World Cup 2027", cat: 'MEN', type: 'groups', format: 'ODI', teams: ['RSA', 'ZIM', 'IND', 'AUS', 'ENG', 'NZL', 'PAK', 'SL', 'BAN', 'AFG', 'WI', 'IRE', 'USA', 'SCO', 'NED', 'OMA'] },
+      { title: "ICC Men's T20 World Cup", note: '20 teams: 12 Test nations + 8 associates · 2 groups, semi-finals, final', name: "ICC Men's T20 World Cup", cat: 'MEN', type: 'groups', format: 'T20', teams: MEN12.concat(['NED', 'SCO', 'USA', 'NEP', 'UAE', 'NAM', 'OMA', 'CAN']) },
       { title: 'ICC Champions Trophy (ODI)', note: '8 teams (the 2025 field) · groups, semi-finals, final', name: 'ICC Champions Trophy', cat: 'MEN', type: 'groups', format: 'ODI', teams: ['AFG', 'AUS', 'BAN', 'ENG', 'IND', 'NZL', 'PAK', 'RSA'] },
       { title: 'ICC World Test Championship 2025-27', note: 'the 9 WTC nations · round-robin league of Tests + play-offs (long: use "simulate all")', name: 'ICC World Test Championship 2025-27', cat: 'MEN', type: 'league', format: 'TEST', teams: ['IND', 'AUS', 'ENG', 'RSA', 'NZL', 'PAK', 'SL', 'WI', 'BAN'] },
       { title: "ICC Women's T20 World Cup", note: 'all 10 women\'s nations in the game · 2 groups, semi-finals, final', name: "ICC Women's T20 World Cup", cat: 'WOMEN', type: 'groups', format: 'T20', teams: ids('WOMEN') },
@@ -340,13 +351,14 @@
     if (!inCat.some(t => t.id === PS.me)) PS.me = inCat[0].id;
     if (!inCat.some(t => t.id === PS.opp) || PS.opp === PS.me) PS.opp = (inCat.find(t => t.id !== PS.me) || inCat[0]).id;
     if (PS.fmt !== 'CUSTOM' && CATFMT[PS.cat].indexOf(PS.fmt) < 0) PS.fmt = CATFMT[PS.cat][0];
+    if (/^TEST/.test(PS.fmt)) { const isA = id => (teamList().find(t => t.id === id) || {}).assoc; if (isA(PS.me)) PS.me = 'IND'; if (isA(PS.opp)) PS.opp = 'AUS'; }
     view.innerHTML = `<h1>Play a match</h1><div class="card"><div class="row">
       <div><label>Category</label><select id="ct">${catOptions(PS.cat)}</select></div>
       <div><label>Format</label><select id="fm">${fmtOpts(PS.fmt, CATFMT[PS.cat].concat('CUSTOM'))}</select></div>
       ${PS.fmt === 'CUSTOM' ? `<div><label>Overs per side (2-50)</label><input id="ov" type="number" min="2" max="50" value="${PS.ov}" style="width:80px"></div>` : ''}
       <div><label>Pitch</label><select id="pt">${Object.entries(E.PITCHES).map(([k, v]) => `<option value="${k}" ${k === PS.pitch ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-      <div><label>Your team</label><select id="me">${teamOptions(PS.cat, PS.me)}</select></div>
-      <div><label>Opponent</label><select id="op">${teamOptions(PS.cat, PS.opp)}</select></div>
+      <div><label>Your team</label><select id="me">${teamOptions(PS.cat, PS.me, null, PS.fmt)}</select></div>
+      <div><label>Opponent</label><select id="op">${teamOptions(PS.cat, PS.opp, null, PS.fmt)}</select></div>
       <span class="mut small">T10 is available in Tournaments. Custom overs works for any limited-overs game (not Tests).</span></div></div><div id="pk"></div>`;
     const re = () => { PS.cat = $('#ct').value; PS.fmt = $('#fm').value; if ($('#ov')) PS.ov = +E.customKey($('#ov').value).slice(1); PS.pitch = $('#pt').value; PS.me = $('#me').value; PS.opp = $('#op').value; play(); };
     ['#ct', '#fm', '#pt', '#me', '#op'].concat($('#ov') ? ['#ov'] : []).forEach(s => $(s).onchange = re);
@@ -681,6 +693,7 @@
       if (TS.type === 'groups' && n < 6) return err('World Cup style needs at least 6 teams.');
       if (TS.type === 'league' && n < 3) return err('A league needs at least 3 teams.');
       if (n < 2) return err('Pick at least 2 teams.');
+      if (/^TEST/.test(TS.format) && TS.teams.some(id => (teamById(id) || {}).assoc)) return err('Associate nations do not play Tests: untick Netherlands, Scotland, USA, Nepal, UAE, Namibia, Oman, Canada and Papua New Guinea.');
       if (TS.me && !TS.teams.includes(TS.me)) return err('"You play as" team must be in the tournament.');
       const fmK = TS.format === 'CUSTOM' ? E.customKey(TS.ov) : TS.format;
       if (TS.me) { const se = squadErrors(teamById(TS.me), TS.squad || [], squadRule({ name: TS.name, cat: TS.cat, format: fmK }), fmK); if (se.length) return err(se[0]); }

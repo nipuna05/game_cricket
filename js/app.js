@@ -144,9 +144,13 @@
 
   /* ---------- play as one player (behind-the-batter view) ---------- */
   /* known left-handed batters (everyone else is shown right-handed: the data has no batting-hand field) */
-  const LEFTIES = new Set(['rishabh pant', 'yashasvi jaiswal', 'ravindra jadeja', 'travis head', 'david warner', 'usman khawaja', 'quinton de kock', 'ben stokes', 'sam curran', 'shakib al hasan', 'sai sudharsan', 'tilak varma', 'shivam dube', 'axar patel', 'ishan kishan', 'alex carey', 'ben duckett', 'fakhar zaman', 'nicholas pooran', 'david miller', 'rachin ravindra', 'mitchell santner', 'tamim iqbal', 'kuldeep yadav', 'shaheen afridi', 'rahul tripathi', 'devdutt padikkal', 'nitish rana', 'shreyas iyer']);
+  const LEFTIES = new Set(['rishabh pant', 'yashasvi jaiswal', 'ravindra jadeja', 'travis head', 'david warner', 'usman khawaja', 'quinton de kock', 'ben stokes', 'sam curran', 'shakib al hasan', 'sai sudharsan', 'tilak varma', 'shivam dube', 'axar patel', 'ishan kishan', 'alex carey', 'ben duckett', 'fakhar zaman', 'nicholas pooran', 'david miller', 'rachin ravindra', 'mitchell santner', 'tamim iqbal', 'kuldeep yadav', 'shaheen afridi', 'devdutt padikkal', 'nitish rana']);
   CricketData2.LEFT_BATTERS.forEach(n => LEFTIES.add(n.toLowerCase()));
+  'rinku singh,washington sundar,abhishek sharma,venkatesh iyer,arshdeep singh,mitchell starc,ashton agar,moeen ali,david willey,tony de zorzi,ryan rickelton,marco jansen,shimron hetmyer,sunil narine,kyle mayers,akeal hosein,devon conway,trent boult,tom latham,mark chapman,kusal perera,charith asalanka,kamindu mendis,dunith wellalage,chamika karunaratne,george dockrell,mohammad nawaz,saud shakeel,saim ayub,mohammad amir,khushdil shah,shan masood,sharjeel khan,jake weatherald,najmul hossain shanto,imam-ul-haq,evin lewis,chris gayle,matthew wade,eoin morgan,alastair cook,dawid malan,soumya sarkar,hazratullah zazai,najibullah zadran,sean williams,shikhar dhawan,gautam gambhir,nitish rana,sourav ganguly,brian lara,adam gilchrist,matthew hayden,kumar sangakkara,sanath jayasuriya,graeme smith'.split(',').forEach(n => LEFTIES.add(n));
   const isLeft = p => LEFTIES.has(String(p.name || '').toLowerCase());
+  /* left-ARM bowlers (a left-hand batter does not always bowl left-arm: Stokes, Moeen, Head, Warner, Khawaja, Carey bowl right-arm or not at all) */
+  const LARM = new Set('mitchell starc,ravindra jadeja,axar patel,kuldeep yadav,mitchell santner,trent boult,shaheen shah afridi,shaheen afridi,sam curran,david willey,marco jansen,mohammad nawaz,mohammad amir,keshav maharaj,akeal hosein,dunith wellalage,kamindu mendis,arshdeep singh,khaleel ahmed,t natarajan,mustafizur rahman,nasum ahmed,shakib al hasan,fazalhaq farooqi,reece topley,jason behrendorff,ashton agar,tabraiz shamsi,george dockrell,chamika karunaratne,sophie ecclestone,sophie molineux,jess jonassen,radha yadav,rajeshwari gayakwad,nashra sandhu,linsey smith,tara norris,lauren cheatle,sophie day'.split(','));
+  const isLeftArm = p => LARM.has(String(p.name || '').toLowerCase());
   const AS = { ov: 15, cat: 'MEN', fmt: 'T20', pitch: 'balanced', me: 'IND', opp: 'AUS', pid: null };
   function arcade() {
     const inCat = teamList().filter(t => t.cat === AS.cat);
@@ -197,7 +201,7 @@
       let l2 = E.overStr(inn.balls) + (f.overs ? '/' + f.overs : '') + ' ov';
       if (inn.target && !m.finished) l2 += ' · need ' + (inn.target - inn.runs) + (f.test ? '' : ' off ' + (inn.maxBalls - inn.balls));
       const fp = (CricketGround.FIELDS[inn.field || 'balanced'] || CricketGround.FIELDS.balanced).slice();
-      return { hud: { l1: inn.runs + '/' + inn.wkts, l2, chips: inn.overBalls.slice() }, field: fp, batColor: m.teams[inn.bi].color, bowlColor: m.teams[1 - inn.bi].color, batter: { name: st.name, color: m.teams[inn.bi].color }, lh: isLeft(st), blh: isLeft(bw), pitch: m.pitch, bowler: { name: bw.name, type: bw.type, color: m.teams[1 - inn.bi].color } };
+      return { hud: { l1: inn.runs + '/' + inn.wkts, l2, chips: inn.overBalls.slice() }, field: fp, batColor: m.teams[inn.bi].color, bowlColor: m.teams[1 - inn.bi].color, batter: { name: st.name, color: m.teams[inn.bi].color }, lh: isLeft(st), blh: isLeftArm(bw), pitch: m.pitch, bowler: { name: bw.name, type: bw.type, color: m.teams[1 - inn.bi].color } };
     };
     const paint = () => {
       const inn = m.cur, t = m.teams[inn.bi], sb = inn.bat[inn.striker], pb = inn.bat[focus.id] || null, fb = inn.bowl[focus.id] || null;

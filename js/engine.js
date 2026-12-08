@@ -39,12 +39,21 @@
     boundary: { name: 'Boundary saving', out: 5, desc: 'five on the rope, death overs', wk: 0.92, w4: 0.72, w6: 0.88, w1: 1.15, w2: 1.15, w0: 0.9 },
     death5: { name: 'Death field', out: 5, desc: 'yorker field: fine leg, third man, deep square, long-on, deep cover', wk: 0.94, w4: 0.78, w6: 0.85, w1: 1.12, w2: 1.1, w0: 0.95 },
     std5: { name: 'Spread field', out: 5, desc: 'five out, balanced around the ground', wk: 0.93, w4: 0.8, w6: 0.92, w1: 1.1, w2: 1.08, w0: 0.95 },
+    /* limited-overs extras (not offered in Tests): defensive, short-area catching and mixed fields */
+    sweep: { lim: 1, name: 'Defensive: sweepers', out: 5, desc: 'sweeper cover and deep midwicket, long-on and long-off, third man: take the boundary away', wk: 0.93, w4: 0.78, w6: 0.92, w1: 1.12, w2: 1.1, w0: 0.95 },
+    prot6: { lim: 1, name: 'Defensive: protect the six', out: 5, desc: 'five fielders deep all round the ground: no sixes, give the singles', wk: 0.94, w4: 0.9, w6: 0.6, w1: 1.05, w0: 1.0 },
+    nosgl: { lim: 1, name: 'Defensive: no singles', out: 1, desc: 'everyone close in a tight ring: save the single, the boundary is open', wk: 1.0, w4: 1.12, w1: 0.72, w2: 0.9, w0: 1.15 },
+    catch1: { lim: 1, name: 'Short area: close catchers', out: 1, desc: 'two slips, gully, silly point and short leg: attack for the edge', wk: 1.22, w4: 1.14, w1: 0.92, w0: 1.06 },
+    shsp: { lim: 1, name: 'Short area: spin attack', out: 2, desc: 'slip, silly point, short leg and bat-pad for the spinner', wk: 1.14, w4: 1.06, w1: 0.9, w0: 1.1 },
+    shpc: { lim: 1, name: 'Short area: pace attack', out: 1, desc: 'slips, leg slip and short leg, for the new ball or the bouncer', wk: 1.2, w4: 1.12, w1: 0.92, w0: 1.05 },
+    mixoff: { lim: 1, name: 'Mixed: off ring, leg catchers', out: 1, desc: 'off side in a ring, leg slip and short leg for the leg-side hit', wk: 1.1, w4: 1.02, w1: 0.9, w0: 1.1 },
+    mixleg: { lim: 1, name: 'Mixed: leg deep, off catchers', out: 3, desc: 'leg side on the rope, slips and gully on the off side', wk: 1.08, w4: 0.95, w6: 0.95, w1: 1.02 },
     /* Test-match fields (only offered in Tests): close catchers, few men on the rope */
-    tnew:  { test: 1, name: 'Test: new ball', out: 2, desc: 'three slips and a gully, mid-off and mid-on up, for the new ball', wk: 1.16, w4: 1.08, w1: 0.92, w0: 1.06 },
-    tset:  { test: 1, name: 'Test: old ball (pace)', out: 2, desc: 'slip and gully, point and cover, third man and fine leg', wk: 1.02, w4: 1.0 },
-    tspin: { test: 1, name: 'Test: spin (close catchers)', out: 3, desc: 'slip, silly point, short leg and bat-pad, deep square for the sweep', wk: 1.1, w4: 1.02, w1: 0.9, w0: 1.1 },
-    tleg:  { test: 1, name: 'Test: leg trap (short ball)', out: 3, desc: 'leg slip, short leg, backward square and deep square for the bouncer plan', wk: 1.08, w4: 0.97, w1: 0.95, w0: 1.06 },
-    tatt:  { test: 1, name: 'Test: all-out attack', out: 1, desc: 'slips, gully, silly point and short leg: chase the last wickets', wk: 1.24, w4: 1.15, w6: 1.1, w1: 0.88, w0: 1.04 },
+    tnew:  { test: 1, name: 'Test: new ball', out: 0, desc: 'three slips and a gully, mid-off and mid-on up, for the new ball', wk: 1.16, w4: 1.08, w1: 0.92, w0: 1.06 },
+    tset:  { test: 1, name: 'Test: old ball (pace)', out: 0, desc: 'slip and gully, point and cover, mid-off, mid-on and the leg side, all inside 15 yards', wk: 1.02, w4: 1.0 },
+    tspin: { test: 1, name: 'Test: spin (close catchers)', out: 0, desc: 'slip, silly point, short leg and bat-pad, the rest inside 15 yards', wk: 1.1, w4: 1.02, w1: 0.9, w0: 1.1 },
+    tleg:  { test: 1, name: 'Test: leg trap (short ball)', out: 0, desc: 'leg slip, short leg, backward square and deep square for the bouncer plan', wk: 1.08, w4: 0.97, w1: 0.95, w0: 1.06 },
+    tatt:  { test: 1, name: 'Test: all-out attack', out: 0, desc: 'slips, gully, silly point and short leg: chase the last wickets', wk: 1.24, w4: 1.15, w6: 1.1, w1: 0.88, w0: 1.04 },
     tdef:  { test: 1, name: 'Test: defensive (five on the rope)', out: 5, desc: 'deep fielders all round: wear the batter down, concede singles', wk: 0.86, w4: 0.75, w6: 0.92, w1: 1.15, w2: 1.1, w0: 1.08 }
   };
   const DELIVERIES = {
@@ -703,7 +712,7 @@
       const over = Math.floor(inn.balls / 6);
       return f.overs >= 40 && over < f.overs - 10 ? 4 : 5;
     }
-    allowedFields(inn) { const mx = this.maxOutside(inn), tst = !!this.fmt.test; return Object.keys(FIELDS).filter(k => FIELDS[k].out <= mx && (tst || !FIELDS[k].test)); }
+    allowedFields(inn) { const mx = this.maxOutside(inn), tst = !!this.fmt.test; return Object.keys(FIELDS).filter(k => FIELDS[k].out <= mx && (tst || !FIELDS[k].test) && (!tst || !FIELDS[k].lim)); }
     fieldWhy(inn, k) { const mx = this.maxOutside(inn); return FIELDS[k].out > mx ? FIELDS[k].out + ' outside the circle, max ' + mx + (this.inPP(inn) ? ' in the powerplay' : ' in this phase') : ''; }
     /* start of an innings where the user's side fields: ask once for the opening bowlers (auto mode); manual bowling already picks each over */
     needsOpeners(inn) {
@@ -733,19 +742,19 @@
         if (tail && !spin) return pick('tleg', 'tatt', 'tnew');
         if (tail) return pick('tatt', 'tspin');
         if (inn.target && lead != null && lead <= 120 && wk < 10 && this.day && this.day() >= 4) return pick('tatt', 'tnew');      // chasing late: need wickets
-        if (spin) return setB ? pick('tspin', 'tdef') : pick(newB ? 'tatt' : 'tspin', 'tspin');
+        if (spin) return setB ? pick(over % 6 === 0 ? 'tdef' : 'tspin', 'tspin') : pick(newB ? 'tatt' : 'tspin', 'tspin');
         if (newBall) return pick(newB ? 'tnew' : alt ? 'tnew' : 'tset', 'tnew');
-        if (setB) return pick(alt ? 'tdef' : 'tset', 'tset');
+        if (setB) return pick(over % 6 === 0 ? 'tdef' : 'tset', 'tset');   // mostly inside 15 yards; the deep defensive field only now and then
         return pick(alt ? 'tleg' : 'tset', 'tset');
       }
       const left = f.overs - over, pp = this.inPP(inn), rrr = inn.target && !inn.superOver ? (inn.target - inn.runs) / Math.max(1, (f.overs * 6 - inn.balls) / 6) : 0;
-      if (pp) return spin ? pick('ring', 'attacking') : pick(newB ? 'slips' : alt ? 'attacking' : 'ring', 'attacking', 'balanced');
-      if (left <= 4) return rrr > 11 && wk < 8 ? pick('attacking', 'death5') : pick(alt ? 'death5' : 'boundary', 'std5', 'pace4');
-      if (spin) return setB ? pick('spin4', 'spin3') : pick(newB ? 'ring' : alt ? 'spin3' : 'ring', 'spin3', 'balanced');
+      if (pp) return spin ? pick(newB ? 'shsp' : 'ring', 'ring', 'attacking') : pick(newB ? 'catch1' : alt ? 'shpc' : 'ring', newB ? 'slips' : 'attacking', 'attacking', 'balanced');
+      if (left <= 4) return rrr > 11 && wk < 8 ? pick('attacking', 'death5') : pick(alt ? 'death5' : over % 3 === 0 ? 'prot6' : 'boundary', 'std5', 'pace4');
+      if (spin) return setB ? pick(alt ? 'sweep' : 'spin4', 'spin4', 'spin3') : pick(newB ? 'shsp' : alt ? 'spin3' : 'ring', 'spin3', 'balanced');
       if (tail) return pick('attacking', 'pace4', 'norm3');
-      if (setB) return pick(alt ? 'pace4' : 'defensive', 'norm3', 'balanced');
+      if (setB) return pick(alt ? 'pace4' : over % 3 === 0 ? 'nosgl' : 'defensive', 'defensive', 'norm3', 'balanced');
       if (rrr > 9.5 && wk < 7) return pick('attacking', 'slips', 'norm3');
-      return newB ? pick('slips', 'attacking', 'norm3') : pick(alt ? 'offside' : 'norm3', 'legside', 'balanced');
+      return newB ? pick(alt ? 'catch1' : 'slips', 'slips', 'attacking', 'norm3') : pick(alt ? (over % 4 === 1 ? 'mixoff' : 'offside') : (over % 4 === 2 ? 'mixleg' : 'norm3'), 'legside', 'balanced');
     }
     deliveryOptions(type) { return Object.keys(DELIVERIES).filter(k => DELIVERIES[k].types.indexOf(type) >= 0); }
     bowlerOptions(inn) {

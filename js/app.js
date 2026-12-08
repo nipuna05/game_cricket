@@ -9,7 +9,8 @@
 
   /* ---------- teams ---------- */
   const CATS = { MEN: "Men's international", WOMEN: "Women's international", FRANCHISE: 'Franchise leagues', WFRANCHISE: "Women's franchise leagues", CLUB: 'Club cricket' };
-  const CATFMT = { MEN: ['T20', 'ODI', 'TEST', 'CLUB'], WOMEN: ['T20', 'ODI', 'TEST4'], FRANCHISE: ['T20'], WFRANCHISE: ['T20'], CLUB: ['CLUB', 'TEST4', 'T20'] };
+  const CATFMT = { MEN: ['T20', 'ODI', 'TEST', 'CLUB', 'SIX'], WOMEN: ['T20', 'ODI', 'TEST4', 'SIX'], FRANCHISE: ['T20', 'SIX'], WFRANCHISE: ['T20', 'SIX'], CLUB: ['CLUB', 'TEST4', 'T20', 'SIX'] };
+  const XN = k => (E.FORMATS[k] && E.FORMATS[k].size) || 11;   // players in a side for this format (6 for Sixes)
   let BASE = null;
   const baseTeams = () => BASE || (BASE = CricketData2.buildAll());
   function allTeams() {
@@ -167,7 +168,7 @@
           <div class="list" style="margin-top:8px">${pool.map(p => `<div class="prow ${st.ids.includes(p.id) ? 'sel' : ''}" data-add="${p.id}" style="cursor:pointer">
             <span class="nm">${esc(p.name)}${o.team.id === 'DREAM' ? ' <span class="mut small">' + esc(p.nation) + '</span>' : ''}</span><span class="tag ${p.role}">${p.role}</span>
             <span class="rt">Bat ${p.bat} · Bowl ${p.bowl}${p.type ? ' ' + typeName[p.type] : ''}</span></div>`).join('')}</div></div>
-        <div class="card"><h2>${esc(o.title)} <span class="mut small">${sel.length}/11</span></h2>
+        <div class="card"><h2>${esc(o.title)} <span class="mut small">${sel.length}/${XN(o.fmt)}</span></h2>
           <div class="list">${sel.map((p, i) => `<div class="prow"><span style="width:64px" class="mut small">${i + 1} ${E.posName(i)}</span>
             <span class="nm">${esc(p.name)}${st.cap === p.id ? ' <b class="ok">(C)</b>' : ''}${p.role === 'WK' ? ' †' : ''}</span><span class="tag ${p.role}">${p.role}</span>
             <button class="sm" data-up="${i}">▲</button><button class="sm" data-dn="${i}">▼</button><button class="sm" data-cap="${p.id}">C</button><button class="sm dng" data-rm="${p.id}">✕</button></div>`).join('') || '<div class="prow mut">Click players on the left to add them. Order = batting order.</div>'}</div>
@@ -185,7 +186,7 @@
       el.querySelector('#auto').onclick = () => { st.ids = aiXI(o.team, o.fmt).map(p => p.id); draw(); };
       el.querySelector('#clr').onclick = () => { st.ids = []; draw(); };
       el.querySelector('#go').onclick = () => { const x = xi(); saveXI(o.team, o.fmt, x); const ids = x.map(p => p.id), op = st.open.map(i => ids.includes(i) ? i : null); const dth = st.death.map(i => ids.includes(i) ? i : null); o.onStart(x, o.team.players.find(p => p.id === st.cap) || x[0], op[0] || op[1] ? op : null, dth.some(Boolean) ? dth : null); };
-      el.querySelectorAll('[data-add]').forEach(d => d.onclick = () => { const id = d.dataset.add; if (!st.ids.includes(id) && st.ids.length < 11) { st.ids.push(id); draw(); } });
+      el.querySelectorAll('[data-add]').forEach(d => d.onclick = () => { const id = d.dataset.add; if (!st.ids.includes(id) && st.ids.length < XN(o.fmt)) { st.ids.push(id); draw(); } });
       el.querySelectorAll('[data-rm]').forEach(d => d.onclick = () => { st.ids = st.ids.filter(i => i !== d.dataset.rm); draw(); });
       el.querySelectorAll('[data-cap]').forEach(d => d.onclick = () => { st.cap = d.dataset.cap; draw(); });
       el.querySelectorAll('[data-up]').forEach(d => d.onclick = () => { const i = +d.dataset.up; if (i > 0) { [st.ids[i - 1], st.ids[i]] = [st.ids[i], st.ids[i - 1]]; draw(); } });
@@ -231,7 +232,7 @@
     const xiNote = () => { $('#axs').textContent = AS.xiIds && AS.xiKey === xiKeyNow() ? '✔ using your chosen XI (' + AS.xiIds.length + ' players' + (AS.open ? ', opening bowlers set' : '') + '' + ')' : 'auto XI'; }; xiNote();
     $('#axp').onclick = () => {
       const f = AS.fmt === 'CUSTOM' || AS.fmt === 'PRACTICE' ? E.customKey(AS.ov, AS.fmt === 'PRACTICE' ? 1 : 2) : AS.fmt;
-      if (me.players.length < 11) return $('#aerr').textContent = 'This team needs at least 11 players.';
+      if (me.players.length < XN(f)) return $('#aerr').textContent = 'This team needs at least ' + XN(f) + ' players.';
       $('#aerr').textContent = '';
       picker($('#axi'), { team: me, fmt: f, title: 'Your XI (batting order)', startLabel: 'Use this XI', onStart: (xi, cap, opening, death) => { AS.xiIds = xi.map(p => p.id); AS.xiKey = xiKeyNow(); AS.open = opening || null; AS.death = death || null; $('#axi').innerHTML = ''; xiNote(); } });
       $('#axi').scrollIntoView({ behavior: 'smooth' });
@@ -239,15 +240,15 @@
     $('#ago').onclick = () => {
       const prac = AS.fmt === 'PRACTICE', FK = AS.fmt === 'CUSTOM' || prac ? E.customKey(AS.ov, prac ? 1 : 2) : AS.fmt, opp = teamById(AS.opp), team = AS.mode === 'team', focus = team ? { id: null, name: me.name + ' (whole team)', role: 'BAT', all: true } : me.players.find(p => p.id === AS.pid);
       const custom = AS.xiIds && AS.xiKey === xiKeyNow() ? AS.xiIds.map(id => me.players.find(p => p.id === id)).filter(Boolean) : null;
-      let xi = custom && custom.length === 11 ? custom : aiXI(me, FK);
-      if (custom && custom.length === 11 && !team && !xi.some(p => p.id === focus.id)) return $('#aerr').textContent = 'Your chosen XI must include ' + focus.name + ' (the player you are playing as).';
+      let xi = custom && custom.length === XN(FK) ? custom : aiXI(me, FK);
+      if (custom && custom.length === XN(FK) && !team && !xi.some(p => p.id === focus.id)) return $('#aerr').textContent = 'Your chosen XI must include ' + focus.name + ' (the player you are playing as).';
       if (!team && !xi.some(p => p.id === focus.id)) {
         const cand = xi.slice().sort((a, b) => rating(a) - rating(b)); let ok = null;
         for (const c of cand) { const t = xi.map(p => p === c ? focus : p); if (!E.validateXI(t, FK).length) { ok = t; break; } }
         if (!ok) return $('#aerr').textContent = 'Could not fit this player into a valid XI for this format.';
         xi = ok;
       }
-      if (!(custom && custom.length === 11)) xi.sort((a, b) => (b.bat - (b.role === 'BWL' ? 30 : 0)) - (a.bat - (a.role === 'BWL' ? 30 : 0)));
+      if (!(custom && custom.length === XN(FK))) xi.sort((a, b) => (b.bat - (b.role === 'BWL' ? 30 : 0)) - (a.bat - (a.role === 'BWL' ? 30 : 0)));
       const oxi = aiXI(opp, FK);
       const m = new E.Match({ format: FK, teamA: teamLite(me), teamB: teamLite(opp), xiA: xi, xiB: oxi, capA: defaultCaptain(me, xi, FK), capB: defaultCaptain(opp, oxi, FK), pitch: AS.pitch, women: !!me.women, focus: { id: focus.id, all: team, bat: !prac || AS.pm !== 'bowl', bowl: !prac || AS.pm !== 'bat' }, practice: prac ? { unlimited: AS.pw === 'unl', mode: AS.pm || 'both' } : null, opening: custom && AS.open ? [AS.open, null] : null });
       arcadeLive(m, { format: FK, practice: prac, tag: (prac ? 'Practice · ' : team ? 'Team mode · ' : 'Player mode · ') + focus.name, back: '#arcade', teams: [me, opp] }, focus);
@@ -266,7 +267,8 @@
       const inn = m.cur, f = m.fmt, st = inn.bat[inn.striker].p, bw = inn.bowl[inn.cur || inn.lastBowler] ? inn.bowl[inn.cur || inn.lastBowler].p : { name: '', type: 'f' };
       let l2 = E.overStr(inn.balls) + (f.overs ? '/' + f.overs : '') + ' ov';
       if (inn.target && !m.finished) l2 += ' · need ' + (inn.target - inn.runs) + (f.test ? '' : ' off ' + (inn.maxBalls - inn.balls));
-      const fp = (CricketGround.FIELDS[inn.field || 'balanced'] || CricketGround.FIELDS.balanced).slice();
+      let fp = (CricketGround.FIELDS[inn.field || 'balanced'] || CricketGround.FIELDS.balanced).slice();
+      if (f.size && fp.length > f.size - 2) { const n = f.size - 2, all = fp; fp = Array.from({ length: n }, (_, i) => all[Math.floor((i + 0.5) * all.length / n)]); }   // sixes: only four fielders, spread round the ground
       return { hud: { l1: inn.runs + '/' + inn.wkts, l2, chips: inn.overBalls.slice() }, field: fp, batColor: m.teams[inn.bi].color, bowlColor: m.teams[1 - inn.bi].color, batter: { name: st.name, color: m.teams[inn.bi].color }, lh: isLeft(st), blh: isLeftArm(bw), pitch: m.pitch, bowler: { name: bw.name, type: bw.type, color: m.teams[1 - inn.bi].color } };
     };
     const paint = () => {
@@ -378,7 +380,7 @@
     const FK = PS.fmt === 'CUSTOM' ? E.customKey(PS.ov) : PS.fmt;
     const me0 = teamById(PS.me), opp = teamById(PS.opp), me = withPool(me0, PS.pool);
     if (me0.id === opp.id) { $('#pk').innerHTML = '<div class="card err">Choose two different teams.</div>'; return; }
-    if (me.players.length < 11 || opp.players.length < 11) { $('#pk').innerHTML = '<div class="card err">Both teams need at least 11 players (add players in Teams &amp; Data).</div>'; return; }
+    if (me.players.length < XN(FK) || opp.players.length < XN(FK)) { $('#pk').innerHTML = '<div class="card err">Both teams need at least ' + XN(FK) + ' players (add players in Teams &amp; Data).</div>'; return; }
     picker($('#pk'), { team: me, fmt: FK, title: 'Your XI (batting order)' + (PS.pool.A || PS.pool.U ? ' · pool: ' + me.players.length + ' players' : ''), onStart: (xi, cap, opening, death) => {
       const oxi = aiXI(opp, FK);
       openMatch({ opening, death, format: FK, pitch: PS.pitch, women: !!me.women, teams: [me, opp], xis: [xi, oxi], caps: [cap, defaultCaptain(opp, oxi, FK)], tag: 'Friendly', back: '#play' });
@@ -637,6 +639,7 @@
   /* squad rules per tournament: ICC events 15, Test/WTC up to 18, franchise leagues 15-25, club 11-16, other 12-25 */
   function squadRule(o) {
     const nm = (o.name || '').toLowerCase(), f = E.FORMATS[o.format] || {};
+    if (f.size) return { min: f.size, max: 12, label: 'Sixes squad: ' + f.size + ' to 12 players' };
     if (o.cat === 'FRANCHISE' || o.cat === 'WFRANCHISE') return { min: 15, max: 25, label: 'franchise squad: 15 to 25 players' };
     if (o.cat === 'CLUB') return { min: 11, max: 16, label: 'club squad: 11 to 16 players' };
     if (/world cup|champions trophy|world championship|asia cup/.test(nm) && !f.test) return { min: 15, max: 15, label: 'ICC event squad: exactly 15 players' };
@@ -825,7 +828,7 @@
   function runMatchAuto(T, f) {
     const A = teamById(f.a), B = teamById(f.b), fmt = T.format;
     const sqOf = t => t.id === T.me && T.squad && T.squad.length ? Object.assign({}, t, { players: withPool(t, { S: true, A: true, U: true }).players.filter(p => T.squad.includes(p.id)) }) : t;
-    const xiFor = t => { const tt = sqOf(t), s = savedXI(tt, fmt); return t.id === T.me && s.length === 11 && !E.validateXI(s, fmt).length && s.every(p => tt.players.some(q => q.id === p.id)) ? s : aiXI(tt, fmt); };
+    const xiFor = t => { const tt = sqOf(t), s = savedXI(tt, fmt); return t.id === T.me && s.length === XN(fmt) && !E.validateXI(s, fmt).length && s.every(p => tt.players.some(q => q.id === p.id)) ? s : aiXI(tt, fmt); };
     const m = new E.Match({ format: fmt, teamA: teamLite(A), teamB: teamLite(B), xiA: xiFor(A), xiB: xiFor(B), pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], women: !!A.women });
     m.doToss(0, Math.random() < 0.5 ? 'heads' : 'tails'); m.start(m.chooseAI(m.tossWinner)); m.playAll(); return m;
   }

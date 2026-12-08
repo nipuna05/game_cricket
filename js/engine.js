@@ -5,6 +5,7 @@
     T10:  { key: 'T10',  name: 'T10',  overs: 10, maxBowler: 2,  pp: 3,  par: 10,  wk: 0.046, leagueOnly: true },
     T20:  { key: 'T20',  name: 'T20',  overs: 20, maxBowler: 4,  pp: 6,  par: 8.2, wk: 0.029 },
     ODI:  { key: 'ODI',  name: 'ODI',  overs: 50, maxBowler: 10, pp: 10, par: 5.8, wk: 0.0145 },
+    SIX:  { key: 'SIX',  name: 'Sixes (6-a-side)', overs: 5, maxBowler: 1, pp: 0, par: 11, wk: 0.05, size: 6 },
     CLUB: { key: 'CLUB', name: 'Club (30 overs)', overs: 30, maxBowler: 6, pp: 0, par: 5.2, wk: 0.040, club: true },
     TEST: { key: 'TEST', name: 'Test (5 days)', overs: null, test: true, dayOvers: 90, days: 5, wk: 0.0120 },
     TEST4: { key: 'TEST4', name: "4-day match (first-class / Women's Test)", overs: null, test: true, dayOvers: 90, days: 4, wk: 0.0130 }
@@ -80,9 +81,11 @@
   /* ---------- XI rules ---------- */
   function validateXI(xi, fmtKey) {
     const f = FORMATS[fmtKey], errs = [];
-    if (xi.length !== 11) errs.push('Select exactly 11 players (' + xi.length + ' selected).');
-    if (!xi.some(isKeeper)) errs.push('You need a wicket-keeper in the XI.');
+    const N = f.size || 11;
+    if (xi.length !== N) errs.push('Select exactly ' + N + ' players (' + xi.length + ' selected).');
+    if (!xi.some(isKeeper)) errs.push('You need a wicket-keeper in the ' + (f.size ? 'side' : 'XI') + '.');
     const bw = xi.filter(isBowler);
+    if (f.size) return errs;   // sixes: everyone except the keeper bowls one over
     if (xi.length === 11) {
       if (f.test) { if (bw.length < 4) errs.push('Test XI needs at least 4 genuine bowlers (' + bw.length + ').'); }
       else {
@@ -96,6 +99,12 @@
   /* balanced XI by quality: best keeper, the best specialist bowlers, then the best remaining batters / all-rounders; always 5+ bowling options */
   function autoPickXI(pool, fmtKey) {
     const f = FORMATS[fmtKey], used = new Set(), xi = [];
+    if (f.size) {   // sixes: the best keeper plus the best all-round players
+      const k = pool.filter(isKeeper).sort((a, b) => b.bat - a.bat)[0];
+      const sc6 = p => p.bat * 0.55 + p.bowl * 0.45 + (p.role === 'AR' ? 8 : 0), srt = a => a.sort((x, y) => sc6(y) - sc6(x));
+      const rest = srt(pool.filter(p => p !== k && !isKeeper(p))).concat(srt(pool.filter(p => p !== k && isKeeper(p))));   // a second keeper would not bowl, so non-keepers first
+      return orderXI((k ? [k] : []).concat(rest).slice(0, f.size));
+    }
     const take = p => { if (p && !used.has(p.id) && xi.length < 11) { used.add(p.id); xi.push(p); return true; } return false; };
     const by = (arr, fn) => arr.slice().sort((a, b) => fn(b) - fn(a));
     const left = () => pool.filter(p => !used.has(p.id));
@@ -149,6 +158,11 @@
     constructor(o) {
       this.format = o.format; this.fmt = FORMATS[o.format];
       this.teams = [o.teamA, o.teamB];           // {id,name,color}
+      if (FORMATS[o.format] && FORMATS[o.format].size) {   // sixes: every player bowls except the keeper, so give non-bowlers a part-timer's bowling
+        const fx = xi => { let kept = false; return xi.map(p => isKeeper(p) && !kept && (kept = true) ? Object.assign({}, p, { bowl: 0, type: '' }) : Object.assign({}, p, { bowl: Math.max(p.bowl, 46), type: p.type || 'm' })); };
+        const ca = o.capA && o.xiA.indexOf(o.capA), cb = o.capB && o.xiB.indexOf(o.capB);
+        o.xiA = fx(o.xiA); o.xiB = fx(o.xiB); if (ca >= 0 && o.capA) o.capA = o.xiA[ca]; if (cb >= 0 && o.capB) o.capB = o.xiB[cb];
+      }
       this.xi = [o.xiA, o.xiB]; this.captain = [o.capA || o.xiA[0], o.capB || o.xiB[0]];
       this.pitch = o.pitch || 'balanced';
       this.practice = o.practice || null; this.reviewsInit = o.reviews != null ? o.reviews : (FORMATS[o.format] && FORMATS[o.format].test ? 3 : 2); this.control = o.control || null; this.focus = o.focus || null; this.opening = o.opening || null; this.death = o.death ? [o.death, null] : null;   // opening[0] / [1]: [over1 bowler id, over2 bowler id] for the side fielding that is team 0 / 1
@@ -194,6 +208,7 @@
       const f = this.fmt;
       const o = Object.assign({}, extra || {});
       if (!f.test && !o.superOver) o.maxBalls = f.overs * 6;
+      if (f.size) o.maxWkts = f.size - 1;   // sixes: all out when five have gone
       if (o.superOver) { o.maxBalls = 6; o.maxWkts = 2; }
       const inn = new Innings(this, bi, o);
       inn.index = this.innings.length; this.reviewsLeft = this.reviewsInit != null ? this.reviewsInit : 2;   // DRS reviews for the user's batting side, per innings
@@ -266,6 +281,7 @@
       const left = f.overs - over; let i;
       switch (f.key) {
         case 'T10': i = over < 3 ? 0.85 : left <= 2 ? 1 : 0.8; break;
+        case 'SIX': i = over < 4 ? 0.9 : 1; break;
         case 'T20': i = over < 6 ? 0.72 : left <= 4 ? 0.95 : 0.55; break;
         case 'ODI': i = over < 10 ? 0.5 : left <= 10 ? 0.78 : 0.32; break;
         default:    i = over < 6 ? 0.55 : left <= 5 ? 0.85 : 0.42;
@@ -669,7 +685,7 @@
       if (inn.index === 0) { this.newInnings(oi, { target: inn.runs + 1, chasing: true }); this.mainInnings = 1; return; }
       // chase finished
       const first = this.innings[0];
-      if (inn.runs >= inn.target) { this.finish(bi, nm(bi) + ' won by ' + (10 - inn.wkts) + ' wicket' + (10 - inn.wkts === 1 ? '' : 's') + ' (' + (inn.maxBalls - inn.balls) + ' balls remaining)'); }
+      if (inn.runs >= inn.target) { this.finish(bi, nm(bi) + ' won by ' + (inn.maxWkts - inn.wkts) + ' wicket' + (inn.maxWkts - inn.wkts === 1 ? '' : 's') + ' (' + (inn.maxBalls - inn.balls) + ' balls remaining)'); }
       else if (inn.runs === inn.target - 1) { this.say('Scores level! Super Over to decide it.'); this.startSuperOver(false); }
       else this.finish(oi, nm(oi) + ' won by ' + (inn.target - 1 - inn.runs) + ' runs');
     }
@@ -687,7 +703,7 @@
       const T = i => this.teamTotal(i);
       if (why === 'time' || this.ballsLeftTest() <= 0) {
         // time up: check if chase succeeded at the last ball
-        if (idx === 3 && inn.runs >= inn.target) return this.finish(bi, nm(bi) + ' won by ' + (10 - inn.wkts) + ' wickets');
+        if (idx === 3 && inn.runs >= inn.target) return this.finish(bi, nm(bi) + ' won by ' + (inn.maxWkts - inn.wkts) + ' wickets');
         const wl = Math.round(this.rainLost / 6);
         return this.finish(null, 'Match drawn' + (wl >= 5 ? ' (' + wl + ' overs lost to rain and bad light)' : ''));
       }
@@ -704,7 +720,7 @@
         return void this.newInnings(oi, { target: T(bi) - T(oi) + 1, chasing: true });
       }
       // idx 3: chase over
-      if (inn.runs >= inn.target) return this.finish(bi, nm(bi) + ' won by ' + (10 - inn.wkts) + ' wicket' + (10 - inn.wkts === 1 ? '' : 's'));
+      if (inn.runs >= inn.target) return this.finish(bi, nm(bi) + ' won by ' + (inn.maxWkts - inn.wkts) + ' wicket' + (inn.maxWkts - inn.wkts === 1 ? '' : 's'));
       if (inn.runs === inn.target - 1) return this.finish(null, 'Match tied');
       return this.finish(oi, nm(oi) + ' won by ' + (inn.target - 1 - inn.runs) + ' runs');
     }

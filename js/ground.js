@@ -86,7 +86,8 @@
       st.field = inn.field || 'balanced'; st.keeper = keeper; st.bowler = bwP;
       const pos = FIELDS[st.field] || FIELDS.balanced;
       const pnames = posNames(st.field);
-      st.fielders = rest.slice(0, 9).map((p, i) => ({ pn: pnames[i % pos.length], p, x: pos[i % pos.length][0], y: pos[i % pos.length][1], hx: pos[i % pos.length][0], hy: pos[i % pos.length][1] }));
+      const fi = i => rest.length < 9 ? Math.floor((i + 0.5) * pos.length / rest.length) : i % pos.length;   // few fielders (sixes): spread them round the ground
+      st.fielders = rest.slice(0, 9).map((p, i) => ({ pn: pnames[fi(i)], p, x: pos[fi(i)][0], y: pos[fi(i)][1], hx: pos[fi(i)][0], hy: pos[fi(i)][1] }));
       st.striker = inn.bat[inn.striker] && inn.bat[inn.striker].p; st.non = inn.bat[inn.non] && inn.bat[inn.non].p;
       st.bColor = m.teams[inn.bi].color || '#38bdf8'; st.fColor = m.teams[1 - inn.bi].color || '#f59e0b';
       st.over = 'Field: ' + (st.field[0].toUpperCase() + st.field.slice(1));

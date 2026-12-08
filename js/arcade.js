@@ -57,10 +57,11 @@
     const tnow = () => S.rp ? S.rp.game0 + (now() - S.rp.wall0) * S.rp.rate : now();
 
     /* ---------- projection ---------- */
-    const cam = () => S.view === 'bat' ? { z: -4.6, y: 2.3 } : { z: PL + 10.5, y: 4.4 };
+    const FV = () => S.view === 'bat' ? F * 0.78 : F;
+    const cam = () => S.view === 'bat' ? { z: -7.4, y: 3.6 } : { z: PL + 10.5, y: 4.4 };
     function P(x, y, z) {
       const c = cam(), d = S.view === 'bat' ? z - c.z : c.z - z; if (d < 0.5) return null;
-      const k = F / d; return { x: W / 2 + (S.view === 'bat' ? x : -x) * k, y: HY + (c.y - y) * k, k, d };
+      const k = FV() / d; return { x: W / 2 + (S.view === 'bat' ? x : -x) * k, y: HY + (c.y - y) * k, k, d };
     }
 
     /* ---------- characters (back view, stylised) ---------- */
@@ -307,7 +308,7 @@
       const vx = E[0] - CC.x, vz = E[1] - CC.z, vl = Math.hypot(vx, vz) || 1;
       if (boundary) E = [CC.x + vx / vl * (ROPE + 2), CC.z + vz / vl * (ROPE + 2)];
       else if (vl > ROPE - 4) E = [CC.x + vx / vl * (ROPE - 4), CC.z + vz / vl * (ROPE - 4)];
-      const fl = S.field.map(f => ({ x: f[0] * 62, z: 10 - f[1] * 62 }));
+      const fl = S.field.map(f => fxz(f));
       let ch = 0, bd = 1e9; fl.forEach((f, i) => { const dd = Math.hypot(f.x - E[0], f.z - E[1]); if (dd < bd) { bd = dd; ch = i; } });
       const P0 = [fl[ch].x, fl[ch].z], Tf = po.T;
       const Pt = boundary ? [E[0] - vx / vl * 1.5, E[1] - vz / vl * 1.5] : E, dist = Math.hypot(Pt[0] - P0[0], Pt[1] - P0[1]);
@@ -499,27 +500,33 @@
       if ((S.mode === 'bat' || S.mode === 'batwait' || S.rp) && S.ballInFlight) return { bat: { th: -1.5, psi: 0 }, lean: 0.03 };
       return { bat: { th: -0.6 + 0.04 * Math.sin(t * 2.2), psi: 0, hy: 0.92, reach: 0 }, lean: S.fw ? 0.1 * S.fw.z : 0 };   // stance: bat held out behind the feet where the camera sees it
     }
+    /* radar position -> metres from the batter's stumps. Close-in fielders are compressed so slips, short leg and silly point stand a few metres away, not 8 m out. */
+    function fxz(f) {
+      const vx = f[0], vy = f[1] - 0.16, r = Math.hypot(vx, vy), sc = r < 0.5 ? 0.25 + 0.75 * Math.pow(r / 0.5, 1.3) : 1;
+      return { x: vx * 62 * sc, z: 0.08 - vy * 62 * sc };
+    }
     function render3(t) {
       let acts = []; const bat = S.view === 'bat', RX = S.react, ru = RX ? t - RX.t0 : -1, appeal = !!(RX && RX.out && ru > 0.15), signalAt = RX && RX.signalAt != null ? RX.signalAt : RX && RX.lbw ? 1.0 : 0.3;
       const up3 = Math.PI * 0.85, jmp = i => 0.16 * Math.abs(Math.sin(ru * 9 + i));
       const hf = (x, z) => Math.atan2(x, 10 - z);   // face the middle of the pitch
       const fp = i => appeal ? { aL: -up3, aR: up3, jump: jmp(i) } : (RX && RX.boundary && ru > 0.4 ? { aL: -0.7, aR: 0.7, lean: 0.04 } : {});
-      S.field.forEach((f, i) => { const x = f[0] * 62, z = 10 - f[1] * 62; if (!(z > 3 || !bat)) return; acts.push({ key: 'f' + i, role: 'field', x, z, yaw: hf(x, z), pose: fp(i), col: S.fieldColor || '#f59e0b', trim: '#fff', num: 10 + i, name: '', look: lookOf('f' + i + (S.bowler.name || '')) }); });
+      S.field.forEach((f, i) => { const q = fxz(f), x = q.x, z = q.z; if (!(z > -5 || !bat)) return; acts.push({ key: 'f' + i, role: 'field', x, z, yaw: hf(x, z), pose: fp(i), col: S.fieldColor || '#f59e0b', trim: '#fff', num: 10 + i, name: '', look: lookOf('f' + i + (S.bowler.name || '')) }); });
       /* umpires */
       const RV = S.review, fhOn = !RX && S.freeHit && (S.mode === 'bat' || S.mode === 'bowl' || S.mode === 'bowlwait' || S.mode === 'batwait');
       const ump = (key, x, z, yaw) => { let ps = {}; if (RV && t >= RV.t0 - 0.5 && t < RV.t0 + RV.T) ps = { sag: true, aL: 1.45, aR: 1.45 }; else if (fhOn) ps = { aR: Math.PI * 0.9 + Math.sin(t * 9) * 0.45, aL: 0.05 }; else if (RX && ru >= signalAt) { if (RX.out) ps = { aR: Math.PI * 0.97, aL: 0.05 }; else if (RX.bye) ps = { aR: Math.PI * 0.97, aL: 0.05 }; else if (RX.lb) ps = { sag: true, aR: 0.45, aL: 0.05, lean: 0.3 }; else if (RX.wide) ps = { aL: -1.5, aR: 1.5 }; else if (RX.nb) ps = { aR: 1.5, aL: 0.05 }; else if (RX.boundary === 6) ps = { aL: -Math.PI * 0.95, aR: Math.PI * 0.95 }; else if (RX.boundary === 4) ps = { aR: 1.45 + Math.sin(ru * 11) * 0.5, aL: 0.05 }; } acts.push({ key, role: 'ump', x, z, yaw, pose: ps, col: '#f1f5f9', look: lookOf(key) }); };
-      if (bat) ump('u1', 2.3, PL + 0.8, Math.PI); else { ump('u1', 2.6, 0.6, 0); acts.push({ key: 'keeper', role: 'keeper', x: 0.1, z: -1.9, yaw: 0, pose: appeal ? { aL: -up3, aR: up3, jump: jmp(0) } : { crouch: true }, col: S.bowler.color, trim: '#fff', num: 1, look: lookOf('keeper' + (S.bowler.name || '')) }); }
+      const fl = S.endFlip || 1, bsx = (S.blh ? -0.6 : 0.6) * fl, sgn = bsx < 0 ? -1 : 1;
+      if (bat) { ump('u1', sgn * 2.4, PL - 0.1, Math.PI); acts.push({ key: 'keeper', role: 'keeper', x: (S.lh ? -1 : 1) * 0.5, z: -1.9, yaw: 0, pose: appeal ? { aL: -up3, aR: up3, jump: jmp(0) } : { crouch: true }, col: S.bowler.color, trim: '#fff', num: 1, look: lookOf('keeper' + (S.bowler.name || '')) }); } else { ump('u1', 2.6, 0.6, 0); acts.push({ key: 'keeper', role: 'keeper', x: 0.1, z: -1.9, yaw: 0, pose: appeal ? { aL: -up3, aR: up3, jump: jmp(0) } : { crouch: true }, col: S.bowler.color, trim: '#fff', num: 1, look: lookOf('keeper' + (S.bowler.name || '')) }); }
       /* bowler */
       const u = S.d ? clamp((t - S.bowlStart) / S.d.runDur, 0, 1.4) : 0, uc = clamp(u, 0, 1), bz = bat ? lerp(PL + 9, PL - 1.0, clamp(u / 0.9, 0, 1)) : lerp(PL + 4.0, PL - 1.0, clamp(u / 0.9, 0, 1));
       const bp = bowlerPose(S.d || S.mode === 'bowlwait' ? uc : 0), bps = { legPhase: bp.legPhase, aL: bp.aL, aR: -bp.aR, jump: bp.jump || 0, lean: bp.lean || 0, ball: !!bp.ball, sag: true };
       if (!S.d) { bps.ball = true; bps.legPhase = 0; }
       if (appeal && ru > 0.2) { bps.ball = false; bps.legPhase = 0; bps.sag = false; bps.aL = -up3; bps.aR = up3; bps.jump = jmp(1); bps.lean = 0; } else if (RX && RX.boundary && ru > 0.3) { bps.ball = false; bps.legPhase = 0; bps.sag = false; bps.aL = -0.7; bps.aR = 0.7; bps.lean = 0.06; }
       if (S.blh) { const q = bps.aL; bps.aL = -bps.aR; bps.aR = -q; }
-      acts.push({ key: 'bowler', role: 'bowler', x: S.blh ? -0.6 : 0.6, z: bz, yaw: Math.PI, pose: bps, col: S.bowler.color, trim: '#fff', num: 7, name: S.bowler.name, look: lookOf(S.bowler.name) });
+      acts.push({ key: 'bowler', role: 'bowler', x: bsx, z: bz, yaw: Math.PI, pose: bps, col: S.bowler.color, trim: '#fff', num: 7, name: S.bowler.name, look: lookOf(S.bowler.name) });
       /* batter + non-striker */
       const fwp = S.view === 'bat' && S.fw ? fwPos(t) : { x: 0, z: 0 }, bx = (S.lh ? 0.42 : -0.42) + fwp.x * 0.45 * (S.lh ? -1 : 1);
       acts.push({ key: 'batter', role: 'bat', x: bx, z: 1.0 + fwp.z * 0.55, yaw: S.lh ? Math.PI / 2 : -Math.PI / 2, headYaw: 0, pose: batPose3(t), col: S.batter.color, trim: '#fbbf24', num: S.batter.num != null ? S.batter.num : 18, name: S.batter.name, look: lookOf(S.batter.name) });
-      acts.push({ key: 'ns', role: 'bat', x: 1.5, z: PL + 0.2, yaw: Math.PI, pose: { bat: { th: 0.3, psi: 0, hy: 0.85 } }, col: S.batter.color, trim: '#fbbf24', num: 7, name: '', look: lookOf('ns' + S.batter.name) });
+      acts.push({ key: 'ns', role: 'bat', x: -sgn * 1.9, z: PL - 0.1, yaw: Math.PI, pose: { bat: { th: 0.3, psi: 0, hy: 0.85 } }, col: S.batter.color, trim: '#fbbf24', num: 7, name: '', look: lookOf('ns' + S.batter.name) });
       const b = S.d ? ballWorld(t) : null; let tr = [];
       if (b) { S.t3 = S.t3 || []; if (S.t3d !== S.d) { S.t3 = []; S.t3d = S.d; } if (!b.ended) { S.t3.unshift({ x: b.x, y: b.y, z: b.z }); if (S.t3.length > 8) S.t3.pop(); } tr = S.t3.slice(1); }
       S.ballInFlight = false; if (b && !b.ended) S.ballInFlight = true;
@@ -622,7 +629,7 @@
       const umpPose = () => { if (!RX || ru < signalAt) return { legPhase: 0 }; if (RX.out) return { legPhase: 0, aR: Math.PI * 0.97, aL: 0.05 }; if (RX.wide) return { legPhase: 0, aL: -1.5, aR: 1.5 }; if (RX.nb) return { legPhase: 0, aR: 1.5, aL: 0.05 }; if (RX.boundary === 6) return { legPhase: 0, aL: -Math.PI * 0.95, aR: Math.PI * 0.95 }; if (RX.boundary === 4) return { legPhase: 0, aR: 1.45 + Math.sin(ru * 11) * 0.5, aL: 0.05 }; return { legPhase: 0 }; };
       const fldPose = i => appeal ? { legPhase: 0, jump: 0.16 * Math.abs(Math.sin(ru * 9 + i)), aL: -Math.PI * 0.85, aR: Math.PI * 0.85 } : (RX && RX.boundary && ru > 0.4 ? { legPhase: 0, aL: -0.7, aR: 0.7, lean: 0.04 } : { legPhase: 0 });
       // fielders spread around the ground (from the radar positions), keeper and umpire
-      S.field.map((f, i) => ({ x: f[0] * 62, z: 10 - f[1] * 62, i })).filter(f => f.z > 3 || !bat).sort((a, b) => bat ? b.z - a.z : a.z - b.z).forEach(f => { const pr = P(f.x, 0, f.z); if (pr && pr.k * 1.8 < 140) figure(pr.x, pr.y, pr.k, fldPose(f.i), S.fieldColor || '#f59e0b', '#d9a47a', bat ? false : true, { trim: '#fff', num: 10 + f.i, look: lookOf('f' + f.i + (S.bowler.name || '')) }); });
+      S.field.map((f, i) => Object.assign(fxz(f), { i })).filter(f => f.z > 3 || !bat).sort((a, b) => bat ? b.z - a.z : a.z - b.z).forEach(f => { const pr = P(f.x, 0, f.z); if (pr && pr.k * 1.8 < 140) figure(pr.x, pr.y, pr.k, fldPose(f.i), S.fieldColor || '#f59e0b', '#d9a47a', bat ? false : true, { trim: '#fff', num: 10 + f.i, look: lookOf('f' + f.i + (S.bowler.name || '')) }); });
       if (bat) { const u = P(2.3, 0, PL + 0.8); if (u) figure(u.x, u.y, u.k, umpPose(), '#f1f5f9', '#d9a47a', false, { umpire: true }); }
       else { const kp = P(0.1, 0, -1.9); if (kp) figure(kp.x, kp.y, kp.k, appeal ? { legPhase: 0, aL: -Math.PI * 0.85, aR: Math.PI * 0.85, jump: 0.12 * Math.abs(Math.sin(ru * 9)) } : { legPhase: 0, aL: 0.5, aR: -0.5, helmet: false }, S.bowler.color, '#d9a47a', false, { crouch: !appeal, trim: '#fff' });
         const u = P(2.6, 0, 0.6); if (u) figure(u.x, u.y, u.k, umpPose(), '#f1f5f9', '#d9a47a', false, { umpire: true }); }
@@ -733,7 +740,7 @@
     function bat(need, hud) {
       return new Promise(res => {
         S.freeHit = !!need.freeHit; S.review = null; S.cam = null; S.react = null; S.stroke = null; S.view = 'bat'; S.mode = 'bat'; S.blh = !!hud.blh; S.batter = { name: need.batter.name, color: hud.batColor }; S.bowler = { name: need.bowler.name, color: hud.bowlColor, type: need.bowler.type }; S.lh = !!hud.lh; S.rp = null;
-        S.fieldColor = hud.bowlColor; S.field = hud.field; S.hud = hud.hud; S.post = null; S.swing = null; S.stumpHit = null; S.banner = null; S.ringOn = true; S.waitNote = ''; S.fw = { x: 0, z: 0, px: 0, pz: 0, t0: -9 };
+        S.fieldColor = hud.bowlColor; S.field = hud.field; S.hud = hud.hud; S.endFlip = (parseInt(String((hud.hud && hud.hud.l2) || '0'), 10) || 0) % 2 ? -1 : 1; S.post = null; S.swing = null; S.stumpHit = null; S.banner = null; S.ringOn = true; S.waitNote = ''; S.fw = { x: 0, z: 0, px: 0, pz: 0, t0: -9 };
         const r = Math.random(), len = need.bowlerType === 's' ? 4.5 + Math.random() * 2.5 : r < 0.08 ? 1.6 : r < 0.2 ? 9 : r < 0.35 ? 3.2 : 5.5 + Math.random() * 1.5;
         const delK = len < 2 ? 'yorker' : len > 8 ? 'bouncer' : 'good';
         const d = plan(need.bowlerType, delK, (Math.random() - 0.5) * 1.3, len, 0.3); S.d = d; S.bowlStart = now() + 0.5; d.tRel = S.bowlStart + d.runDur * 0.9 - 0 + 0; S.lastDel = delK;
@@ -770,7 +777,7 @@
     function bowl(need, hud) {
       return new Promise(res => {
         S.freeHit = !!need.freeHit; S.review = null; S.cam = null; S.react = null; S.view = 'bowl'; S.mode = 'bowl'; S.blh = !!hud.blh; S.lh = !!hud.lh; S.rp = null; S.batter = { name: need.batter.name, color: hud.batColor }; S.bowler = { name: need.bowler.name, color: hud.bowlColor, type: need.bowler.type };
-        S.fieldColor = hud.bowlColor; S.field = hud.field; S.hud = hud.hud; S.post = null; S.swing = null; S.stumpHit = null; S.banner = null; S.d = null; S.ringOn = false; S.meter = null; S.waitNote = '';
+        S.fieldColor = hud.bowlColor; S.field = hud.field; S.hud = hud.hud; S.endFlip = (parseInt(String((hud.hud && hud.hud.l2) || '0'), 10) || 0) % 2 ? -1 : 1; S.post = null; S.swing = null; S.stumpHit = null; S.banner = null; S.d = null; S.ringOn = false; S.meter = null; S.waitNote = '';
         const opts = need.options.filter(k => k !== 'bouncer' || need.bouncers < 2); S.delivery = opts.indexOf(S.delivery) >= 0 ? S.delivery : opts[0]; S.target = { x: S.target.x || 0, z: IDEAL[S.delivery] || 6 };
         S.bowlResolve = res; S.bowlNeed = need; S.bowlOpts = opts; bowlControls(opts);
       });

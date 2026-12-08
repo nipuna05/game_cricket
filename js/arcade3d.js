@@ -41,7 +41,12 @@
     for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2, x = CX + Math.cos(a) * 104, z = CZ + Math.sin(a) * 104; const pole = new T.Mesh(new T.CylinderGeometry(0.7, 1.1, 60, 8), new T.MeshLambertMaterial({ color: 0x242b39 })); pole.position.set(x, 30, z); scene.add(pole); const head = new T.Mesh(new T.BoxGeometry(14, 7, 2), new T.MeshBasicMaterial({ color: 0xfff7d6, fog: false })); head.position.set(x, 62, z); head.lookAt(CX, 20, CZ); scene.add(head); const sp = new T.Sprite(new T.SpriteMaterial({ map: glowTex, blending: T.AdditiveBlending, depthWrite: false, fog: false })); sp.scale.set(70, 70, 1); sp.position.set(x, 62, z); scene.add(sp); }
     const pitch = new T.Mesh(new T.PlaneGeometry(3.05, PL + 4.4), new T.MeshLambertMaterial({ map: pitchTex })); pitch.rotation.x = -Math.PI / 2; pitch.position.set(0, 0.01, PL / 2); scene.add(pitch);
     const lineMat = new T.MeshBasicMaterial({ color: 0xffffff });
-    [[0, 1.22], [PL, PL - 1.22]].forEach(zz => { [0, 1].forEach(k => { const b = new T.Mesh(new T.PlaneGeometry(2.64, 0.05), lineMat); b.rotation.x = -Math.PI / 2; b.position.set(0, 0.02, zz[k]); scene.add(b); }); [-1.32, 1.32].forEach(x => { const b = new T.Mesh(new T.PlaneGeometry(0.05, 1.22), lineMat); b.rotation.x = -Math.PI / 2; b.position.set(x, 0.02, zz[0] === 0 ? 0.61 : PL - 0.61); scene.add(b); }); });
+    /* creases: bowling crease (short, 2.64 m, through the stumps), popping crease (long, 7.32 m, 1.22 m in front), return creases (2.44 m from the bowling crease, beyond the popping crease) */
+    [[0, 1.22, 1], [PL, PL - 1.22, -1]].forEach(zz => {
+      const ln = (w, d, x, z) => { const b = new T.Mesh(new T.PlaneGeometry(w, d), lineMat); b.rotation.x = -Math.PI / 2; b.position.set(x, 0.025, z); scene.add(b); };
+      ln(2.64, 0.07, 0, zz[0]); ln(7.32, 0.07, 0, zz[1]);
+      [-1.32, 1.32].forEach(x => ln(0.07, 2.44, x, zz[0] + zz[2] * 1.22));
+    });
     /* stumps and bails */
     const stumpGeo = new T.CylinderGeometry(0.019, 0.019, 0.71, 8), stumpMat = new T.MeshLambertMaterial({ color: 0xf5f0dc }), bailGeo = new T.CylinderGeometry(0.01, 0.01, 0.11, 6), bailMat = new T.MeshLambertMaterial({ color: 0xfacc15 });
     const sets = [0, PL].map(z => { const g = new T.Group(), st = [], bl = []; [-0.114, 0, 0.114].forEach(x => { const m = new T.Mesh(stumpGeo, stumpMat); m.position.set(x, 0.355, 0); g.add(m); st.push(m); }); [-0.057, 0.057].forEach(x => { const m = new T.Mesh(bailGeo, bailMat); m.rotation.z = Math.PI / 2; m.position.set(x, 0.72, 0); g.add(m); bl.push(m); }); g.position.set(0, 0, z); scene.add(g); return { g, st, bl }; });
@@ -197,8 +202,8 @@
       } else if (view === 'eye') {
         camera.position.set(tx(info.eyeX || 0), 1.7, 0.6); camera.rotation.set(0.03, Math.PI, 0); camera.updateMatrixWorld(); setProj(W / 2, HY + 40, F * 2.1);
       } else {
-        const c = view === 'bat' ? { z: -4.6, y: 2.3 } : { z: PL + 10.5, y: 4.4 };
-        camera.position.set(0, c.y, c.z); camera.rotation.set(0, view === 'bat' ? Math.PI : 0, 0); camera.updateMatrixWorld(); setProj(W / 2, HY, F);
+        const c = view === 'bat' ? { z: -7.4, y: 3.6 } : { z: PL + 10.5, y: 4.4 };
+        camera.position.set(0, c.y, c.z); camera.rotation.set(0, view === 'bat' ? Math.PI : 0, 0); camera.updateMatrixWorld(); setProj(W / 2, HY, view === 'bat' ? F * 0.78 : F);
       }
       camera.updateMatrixWorld();
       sky.position.copy(camera.position);

@@ -350,7 +350,7 @@
       const partTimer = p => p.role !== 'BWL' && p.bowl < 75;
       // part-timers only fill the overs the main bowlers' quotas cannot cover (e.g. 4 mains x 4 = 16 -> 4 part-time overs), and bowl them in the middle overs
       const mains = inn.fielders.filter(p => isBowler(p) && !partTimer(p)).length;
-      const ptAllowed = f.test ? 99 : Math.max(f.overs >= 40 && !inn.superOver ? (mains <= 4 ? 14 : 6) : 0, f.overs - mains * f.maxBowler);   // ODI: a few part-time overs are fine, they let the main bowlers be kept for the end
+      const ptAllowed = f.test ? 99 : Math.max(f.overs >= 40 && !inn.superOver ? (mains <= 4 ? 14 : 10) : 0, f.overs - mains * f.maxBowler);   // ODI: a few part-time overs are fine, they let the main bowlers be kept for the end
       let ptUsed = 0; Object.values(inn.bowl).forEach(b => { if (partTimer(b.p)) ptUsed += b.balls / 6; });
       const dscore = q => q.bowl + (q.death ? 20 : 0) + (q.type === 'f' ? 12 : q.type === 's' ? -8 : 0);   // who is kept for the last overs: pace / yorker bowlers first
       const frontline3 = inn.fielders.filter(isBowler).sort((a, b) => dscore(b) - dscore(a)).slice(0, 3).map(p => p.id);
@@ -370,7 +370,7 @@
       }
       /* ODI bowling plan inputs */
       const odiPlan = !f.test && !inn.superOver && f.overs >= 40 && over >= f.pp;
-      const fewMains = mains <= 4;
+      const fewMains = true;   // every side: the main bowlers do not all bowl their full 10 before the death, part-timers share the middle
       let holdUntil = 40, breakMode = false, mains4 = [], pace2 = [];
       if (odiPlan) {
         const bl = inn.maxBalls - inn.balls, need = inn.target ? inn.target - inn.runs : 0, rrr = inn.target ? need / Math.max(1, bl) * 6 : 0;

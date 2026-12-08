@@ -419,7 +419,7 @@
         if (odiPlan && !crit && !partTimer(p)) {
           const od = bb / 6, isPace2 = pace2.includes(p.id);
           if (breakMode && isPace2) { s += od < 9 ? 22 : -40; }
-          else if (over < holdUntil) { const cap = p.id === mains4[0] ? 7 : mains4.includes(p.id) ? 6 : 99; if (od >= cap) s -= 80; }
+          else if (over < holdUntil) { const cap = p.type === 's' ? 99 : pace2.includes(p.id) ? 8 : mains4.includes(p.id) ? 6 : 99; if (od >= cap) s -= 80; }   // spinners may finish their 10 in the middle; the two main pacemen get 8 before the death and keep 2 for the end
         }
         if (crit) s = this.bowlEff(inn, p) + (this.r() - 0.5) * 3 + clamp((p.bowl - 60) * 0.6, -12, 14) - (partTimer(p) ? 30 : 0) + (p.death ? 8 : 0) + (left <= 3 ? (p.type === 'f' ? 5 : p.type === 's' ? -9 : 0) : 0);   // last 3 overs: pace and yorkers, not spin
         if (s > bs) { bs = s; best = p; }

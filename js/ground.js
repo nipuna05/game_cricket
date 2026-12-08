@@ -106,7 +106,9 @@
       // outfield with mowing stripes
       ctx.save(); ctx.beginPath(); ctx.ellipse(CX, CY, RX, RY, 0, 0, 7); ctx.clip();
       for (let i = 0; i < 12; i++) { ctx.fillStyle = i % 2 ? '#1f6b3a' : '#24793f'; ctx.fillRect(0, i * H / 12, W, H / 12 + 1); }
+      { const gr = ctx.createRadialGradient(CX, CY, RY * 0.2, CX, CY, RX); gr.addColorStop(0, 'rgba(255,255,255,.07)'); gr.addColorStop(1, 'rgba(0,0,0,.28)'); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); }
       ctx.restore();
+      for (let i = 0; i < 260; i++) { const a = i * 2.399963, rr = 1.04 + ((i * 7) % 13) / 90, x = CX + Math.cos(a) * RX * rr, y = CY + Math.sin(a) * RY * rr; if (x < 2 || x > W - 2 || y < 2 || y > H - 2) continue; ctx.fillStyle = 'hsl(' + ((i * 47) % 360) + ',55%,' + (38 + (i % 4) * 7) + '%)'; ctx.fillRect(x - 2, y - 2, 4, 4); }
       ctx.beginPath(); ctx.ellipse(CX, CY, RX, RY, 0, 0, 7); ctx.lineWidth = 4; ctx.strokeStyle = '#f4f4f0'; ctx.stroke();       // boundary rope
       ctx.beginPath(); ctx.ellipse(CX, CY, RX * 0.55, RY * 0.55, 0, 0, 7); ctx.setLineDash([6, 6]); ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.stroke(); ctx.setLineDash([]); // 30-yard circle
       // pitch

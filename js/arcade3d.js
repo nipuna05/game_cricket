@@ -84,7 +84,7 @@
     spkGeo.setAttribute('position', new T.BufferAttribute(spkPos, 3));
     const sparks = new T.Points(spkGeo, new T.PointsMaterial({ size: 2.6, map: glowTex, transparent: true, depthWrite: false, blending: T.AdditiveBlending, color: 0xfff6d8, fog: false, opacity: 0.85 })); scene.add(sparks);
     const dust = []; for (let i = 0; i < 18; i++) { const sp = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: 0xcbb68a, transparent: true, depthWrite: false, opacity: 0 })); sp.visible = false; sp.userData = { age: 9, vx: 0, vy: 0, vz: 0 }; scene.add(sp); dust.push(sp); }
-    let lastBallY = null, lastNow = (root.performance || Date).now();
+    let cheer = 0, lastBd = null, lastBallY = null, lastNow = (root.performance || Date).now();
     function puff(x, z, n, big) { let k = 0; dust.forEach(sp => { if (k >= n || sp.userData.age < 1) return; k++; sp.userData = { age: 0, vx: (rnd() - 0.5) * 1.6, vy: 0.5 + rnd() * 1.1, vz: (rnd() - 0.5) * 1.6 }; sp.position.set(x, 0.1, z); sp.scale.setScalar(big ? 0.9 : 0.5); sp.visible = true; }); }
     /* ball + trail + blob shadow */
     const ballMesh = new T.Mesh(new T.SphereGeometry(0.075, 14, 10), new T.MeshLambertMaterial({ map: ballTex })); ballMesh.visible = false; scene.add(ballMesh);
@@ -232,10 +232,15 @@
       /* ball */
       const b = info.ball; ballMesh.visible = !!b; ballShadow.visible = !!b;
       if (b) { ballMesh.position.set(tx(b.x), Math.max(0.08, b.y), b.z); ballMesh.rotation.x += 0.4; ballShadow.position.set(tx(b.x), 0.04, b.z); const s = 1 + b.y * 0.5; ballShadow.scale.set(s, s, 1); }
+      if (b) { const bd2 = Math.hypot(tx(b.x) - CX, b.z - CZ); if (lastBd != null && lastBd < ROPE && bd2 >= ROPE) cheer = 1; lastBd = bd2; } else lastBd = null;
       if (b) { if (lastBallY != null && lastBallY > 0.2 && b.y <= 0.13 && Math.abs(b.z - PL / 2) < PL / 2 + 1.5 && Math.abs(b.x) < 2) puff(tx(b.x), b.z, 7, false); lastBallY = b.y; } else lastBallY = null;
       { const nw = (root.performance || Date).now(), dt = Math.min(0.1, (nw - lastNow) / 1000); lastNow = nw;
         dust.forEach(sp => { const u = sp.userData; if (u.age >= 1) { sp.visible = false; return; } u.age += dt * 1.6; sp.position.x += u.vx * dt; sp.position.y += u.vy * dt; sp.position.z += u.vz * dt; sp.scale.setScalar(sp.scale.x + dt * 1.4); sp.material.opacity = Math.max(0, 0.5 * (1 - u.age)); });
-        for (let i = 0; i < 7; i++) spkPlace((Math.random() * SPK) | 0); spkGeo.attributes.position.needsUpdate = true; }
+        cheer = Math.max(0, cheer - dt * 0.6);
+        for (let i = 0; i < 7 + Math.round(cheer * 60); i++) spkPlace((Math.random() * SPK) | 0); spkGeo.attributes.position.needsUpdate = true;
+        sparks.material.size = 2.6 + cheer * 2.6; sparks.material.opacity = 0.85 + cheer * 0.15;
+        stands.material.color.setRGB(0.5 + cheer * 0.35, 0.52 + cheer * 0.33, 0.6 + cheer * 0.25);
+        rope.material.color.setRGB(0.95, 0.96 + 0 * cheer, 0.98 - cheer * 0.5); }
       (info.trail || []).forEach((q, i) => { if (!trail[i]) return; trail[i].visible = !!q; if (q) { trail[i].position.set(tx(q.x), Math.max(0.08, q.y), q.z); trail[i].scale.setScalar(0.9 - i * 0.08); trail[i].material.opacity = 0.32 - i * 0.035; } });
       for (let i = (info.trail || []).length; i < trail.length; i++) trail[i].visible = false;
       /* camera */

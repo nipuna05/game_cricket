@@ -154,6 +154,7 @@
     let m; try { m = E.restoreMatch(rec.snap); } catch (e) { alert('This paused game could not be restored.'); return; }
     const o = { format: cx.format, teams, tag: cx.tag, back: cx.back, tournament: cx.tournament, women: cx.women, pausedId: rec.id, fix: cx.fix };
     if (cx.fix) { const T = S.tournament(cx.fix.tid), f = T && T.fixtures[cx.fix.idx]; if (!f || f.res) { alert('That tournament match has already been played or the tournament was deleted.'); S.get().paused = S.get().paused.filter(x => x.id !== rec.id); S.save(); location.hash = '#home'; return; } o.onDone = fixtureDone(T, f, cx.fix.meFirst, cx.fix.oppId); o.after = { label: 'Back to tournament', fn: () => { location.hash = '#tournaments/' + T.id; route(); } }; }
+    if (cx.kind === 'arcade') { o.practice = cx.practice ? m.practice || { unlimited: false, mode: 'both' } : null; arcadeLive(m, o, cx.focus, true); return; }
     view.innerHTML = `<h1>${esc(teams[0].name)} v ${esc(teams[1].name)} · ${E.FORMATS[cx.format].name} <span class="tag">resumed</span></h1><div id="mx"></div>`;
     live(m, o);
   }
@@ -313,15 +314,18 @@
       arcadeLive(m, { format: FK, practice: prac, tag: (prac ? 'Practice · ' : team ? 'Team mode · ' : 'Player mode · ') + focus.name, back: '#arcade', teams: [me, opp] }, focus);
     };
   }
-  function arcadeLive(m, o, focus) {
+  function arcadeLive(m, o, focus, resumed) {
     const me = o.teams[0], sleep = ms => new Promise(r => setTimeout(r, ms));
     view.innerHTML = `<h1>${esc(focus.name)} · ${esc(me.name)} v ${esc(o.teams[1].name)} · ${E.FORMATS[o.format].name}</h1>
       <div class="grid g2"><div class="card"><div id="ar"></div></div>
-      <div><div class="card" id="bd"></div><div class="card"><h2>Ground</h2><div id="gr"></div></div><div class="card"><h2>Commentary</h2><div class="comm" id="cm"></div><div class="row" style="margin-top:8px"><button id="sk">Auto-finish match</button></div></div></div></div><div id="mx"></div>`;
+      <div><div class="card" id="bd"></div><div class="card"><h2>Ground</h2><div id="gr"></div></div><div class="card"><h2>Commentary</h2><div class="comm" id="cm"></div><div class="row" style="margin-top:8px"><button id="sk">Auto-finish match</button><button id="sv" title="Save this match as it is, play something else, and resume it later">💾 Pause &amp; save game</button></div></div></div></div><div id="mx"></div>`;
     const A = CricketArcade.create($('#ar')); window.__arc = A; const G = CricketGround.create($('#gr')); G.setSpeed(2);
     const comm = []; let stopped = false;
-    const pm = m.practice && m.practice.mode, w = m.doToss(0, 'heads'); const d = pm === 'bat' ? (w === 0 ? 'bat' : 'bowl') : pm === 'bowl' ? (w === 0 ? 'bowl' : 'bat') : w === 0 ? (focus.role === 'BWL' ? 'bowl' : 'bat') : m.chooseAI(1);
+    const pm = m.practice && m.practice.mode;
+    if (!resumed) {
+        const w = m.doToss(0, 'heads'); const d = pm === 'bat' ? (w === 0 ? 'bat' : 'bowl') : pm === 'bowl' ? (w === 0 ? 'bowl' : 'bat') : w === 0 ? (focus.role === 'BWL' ? 'bowl' : 'bat') : m.chooseAI(1);
     comm.push({ t: pm ? 'Practice match: you ' + (pm === 'bat' ? 'bat first' : pm === 'bowl' ? 'bowl first' : 'play both innings') + (m.practice.unlimited ? ', wickets unlimited.' : '.') : (w === 0 ? 'You won the toss and chose to ' : o.teams[1].name + ' won the toss and chose to ') + d + '.', c: 'o' }); m.start(d);
+    } else comm.push({ t: 'Game resumed.', c: 'o' });
     const snap = need => {
       const inn = m.cur, f = m.fmt, st = inn.bat[inn.striker].p, bw = inn.bowl[inn.cur || inn.lastBowler] ? inn.bowl[inn.cur || inn.lastBowler].p : { name: '', type: 'f' };
       let l2 = E.overStr(inn.balls) + (f.overs ? '/' + f.overs : '') + ' ov';
@@ -337,6 +341,15 @@
       $('#cm').innerHTML = comm.slice(-40).reverse().map(c => `<div class="${c.c}">${esc(c.t)}</div>`).join('');
     };
     const push = ev => { if (!ev) return; if (ev.stopClock) comm.push({ t: '⏱ ' + ev.stopClock, c: 'o' }); if (ev.kind === 'ball') comm.push({ t: ev.over + ' ' + ev.text, c: ev.wicket ? 'w' : ev.boundary ? 'b' : '' }); if (ev.overEnd) comm.push({ t: ev.overSummary, c: 'o' }); if (ev.inningsEnd) comm.push({ t: 'Innings ended: ' + ev.inningsEnd, c: 'o' }); };
+    $('#sv').onclick = () => {
+      if (m.finished) return; stopped = true; try { A.destroy(); } catch (e) { }
+      const st = S.get(); st.paused = st.paused || []; const id = o.pausedId || ('p' + Date.now().toString(36)), inn = m.cur;
+      const rec = { id, date: new Date().toISOString(), title: '🎮 ' + focus.name + ' · ' + o.teams[0].name + ' v ' + o.teams[1].name + ' · ' + E.FORMATS[o.format].name + ' · ' + m.teams[inn.bi].name + ' ' + inn.runs + '/' + inn.wkts + ' (' + E.overStr(inn.balls) + ' ov)', tag: o.tag || '', snap: m.snapshot(),
+        ctx: { kind: 'arcade', format: o.format, teams: o.teams.map(t => t.id), tag: o.tag, back: o.back, tournament: o.tournament, women: !!o.women, fix: o.fix || null, practice: !!o.practice, focus: { id: focus.id, name: focus.name, role: focus.role, all: !!focus.all } } };
+      st.paused = st.paused.filter(x => x.id !== id); st.paused.unshift(rec); st.paused = st.paused.slice(0, 8); S.save();
+      if (S.saveError) alert('The game could not be saved (browser storage problem). Use Save backup in the top bar.');
+      location.hash = '#home';
+    };
     $('#sk').onclick = () => { stopped = true; A.destroy(); let g = 0; while (!m.finished && g++ < 200000) push(m.step({ auto: true })); finish(m, o); };
     (async () => {
       let guard = 0;
@@ -999,7 +1012,7 @@
       let xi = aiXI(sqT, FK);
       if (!all && !xi.some(p => p.id === focus.id)) { const cand = xi.slice().sort((a, b) => rating(a) - rating(b)); let ok = null; for (const cc of cand) { const t = xi.map(p => p === cc ? focus : p); if (!E.validateXI(t, FK).length) { ok = t; break; } } if (!ok) return $('#pperr').textContent = 'Could not fit this player into a valid XI.'; xi = ok; }
       const oxi = aiXI(opp, FK), m = new E.Match(Object.assign({ format: FK, teamA: teamLite(meT), teamB: teamLite(opp), xiA: xi, xiB: oxi, capA: defaultCaptain(meT, xi, FK), capB: defaultCaptain(opp, oxi, FK), pitch: ['balanced', 'flat', 'green', 'dusty'][Math.floor(Math.random() * 4)], women: !!meT.women, focus: { id: focus.id, all, bat: true, bowl: true } }, impactOpts([meT, opp], [xi, oxi], FK, true)));
-      arcadeLive(m, { format: FK, practice: null, tag: T.name + ' · ' + stageName(f.stage), tournament: T.id, back: '#tournaments/' + T.id, teams: [meT, opp],
+      arcadeLive(m, { format: FK, practice: null, tag: T.name + ' · ' + stageName(f.stage), tournament: T.id, back: '#tournaments/' + T.id, teams: [meT, opp], fix: { tid: T.id, idx: T.fixtures.indexOf(f), meFirst, oppId },
         onDone: mm => {
           const ids = [T.me, oppId], w = mm.winner == null ? null : ids[mm.winner], me = sideOf(mm, 0), op = sideOf(mm, 1);
           f.res = { winner: w, text: (w ? tname(w) + ' won' : mm.result.indexOf('drawn') >= 0 ? 'Drawn' : 'Tied') + ' · ' + mm.result, a: meFirst ? me : op, b: meFirst ? op : me, mid: T.matches && T.matches[0] ? T.matches[0].id : null };

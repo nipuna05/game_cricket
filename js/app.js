@@ -15,7 +15,7 @@
   function allTeams() {
     const c = S.get().custom;
     const list = baseTeams().map(t => { const extra = c.players.filter(p => p.nation === t.id); return extra.length ? Object.assign({}, t, { players: t.players.concat(extra) }) : t; });
-    Object.values(c.nations).forEach(x => list.push({ id: x.id, name: x.name, color: x.color, custom: true, cat: x.cat || 'CLUB', group: 'My teams', women: x.cat === 'WOMEN' || x.cat === 'WFRANCHISE', players: c.players.filter(p => p.nation === x.id) }));
+    Object.values(c.nations).forEach(x => list.push({ id: x.id, name: x.name, color: x.color, custom: true, cat: x.cat || 'CLUB', group: 'My teams' + (x.kind ? ' · ' + x.kind : ''), women: x.cat === 'WOMEN' || x.cat === 'WFRANCHISE', players: c.players.filter(p => p.nation === x.id) }));
     return list;
   }
   function nations() { const o = {}; allTeams().forEach(t => o[t.id] = t); return o; }
@@ -95,7 +95,7 @@
   const fmtOpts = (sel, list) => (list || Object.keys(E.FORMATS)).map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${k === 'CUSTOM' ? 'Custom overs…' : k === 'PRACTICE' ? 'Practice match (custom overs)' : E.FORMATS[k].name}</option>`).join('');
 
   /* ---------- router ---------- */
-  const pages = { home, world, play, arcade, tournaments, players, records, manage };
+  const pages = { home, world, play, arcade, tournaments, players, records, manage, builder };
   function route() {
     clearInterval(timer); timer = null;
     const p = (location.hash || '#home').slice(1).split('/')[0];
@@ -125,7 +125,7 @@
       <div class="card"><h2>Shared records &amp; data</h2>
         <p><b>Records</b>: every ball in either game updates career stats, team records and scorecards, saved in your browser. <b>Players</b>: click a player for records per format and tournament. <b>Teams &amp; Data</b>: add any other team or player.</p>
         <p class="mut">${Object.keys(st.players).length} players have stats · ${st.matches.length} matches saved.</p>
-        <div class="row"><a href="#players"><button>Players</button></a><a href="#records"><button>Records</button></a><a href="#manage"><button>Teams &amp; Data</button></a></div></div>
+        <div class="row"><a href="#players"><button>Players</button></a><a href="#records"><button>Records</button></a><a href="#manage"><button>Teams &amp; Data</button></a><a href="#builder"><button>Team builder</button></a></div></div>
       <div class="card"><h2>Rules enforced</h2><table class="small">
         <tr><th class="l">Format</th><th>Overs</th><th>Max/bowler</th><th>Powerplay</th></tr>
         <tr><td>T10 (leagues only)</td><td>10</td><td>2</td><td>3 overs</td></tr>
@@ -901,10 +901,68 @@
     $('#rsc').onchange = e => { RC.scope = e.target.value; records(); };
   }
 
+  /* ---------- team builder: make any kind of side from the whole player pool ---------- */
+  const BD = { name: '', kind: 'Emerging team', cat: 'MEN', color: '#22c55e', picked: [], q: '', fc: 'ALL', ft: '', role: '', min: 0, lim: 120 };
+  const KINDS = ['Emerging team', 'Rising Stars', 'A team', 'Invitational XI', 'All-star XI', 'Club side', 'Other'];
+  function builder() {
+    const st = S.get(), seen = new Map();
+    teamList().filter(t => t.id.indexOf('DREAM') !== 0 && !t.custom).forEach(t => t.players.forEach(p => { if (!seen.has(p.id)) seen.set(p.id, { p, team: t }); }));
+    const all = [...seen.values()];
+    const byId = id => (seen.get(id) || {}).p;
+    const pickedP = BD.picked.map(byId).filter(Boolean);
+    const q = BD.q.trim().toLowerCase();
+    const list = all.filter(x => (BD.fc === 'ALL' || x.team.cat === BD.fc) && (!BD.ft || x.team.id === BD.ft) && (!BD.role || x.p.role === BD.role) && rating(x.p) >= BD.min && (!q || x.p.name.toLowerCase().includes(q) || x.team.name.toLowerCase().includes(q)))
+      .sort((a, b) => rating(b.p) - rating(a.p));
+    const teamsIn = teamList().filter(t => t.id.indexOf('DREAM') !== 0 && !t.custom && (BD.fc === 'ALL' || t.cat === BD.fc));
+    const cnt = r => pickedP.filter(p => p.role === r).length, keepers = pickedP.filter(p => p.role === 'WK' || p.keeper).length, bowlers = pickedP.filter(p => p.role === 'BWL' || p.role === 'AR' || p.bowl >= 45).length;
+    const ok = pickedP.length >= 11 && keepers >= 1 && bowlers >= 5;
+    view.innerHTML = `<h1>Team builder</h1><p class="mut small">The manager's job: choose the kind of team, then pick its players from the full pool (${all.length} players across every category). The finished team appears under "My teams" in Play Match, the Player game and Tournaments. Players are copied, so their stats in this team are tracked separately.</p>
+    <div class="grid g2"><div class="card"><h2>1 · The team</h2><div class="row">
+        <div><label>Name</label><input id="bn" value="${esc(BD.name)}" placeholder="e.g. India Emerging"></div>
+        <div><label>Kind</label><select id="bk">${KINDS.map(k => `<option ${k === BD.kind ? 'selected' : ''}>${k}</option>`).join('')}</select></div>
+        <div><label>Appears under</label><select id="bc">${catOptions(BD.cat)}</select></div>
+        <div><label>Colour</label><input id="bcol" type="color" value="${BD.color}"></div></div>
+      <h2 style="margin-top:12px">3 · Your players (${pickedP.length}) <span class="${ok ? 'ok' : 'err'} small">${ok ? 'ready' : 'needs 11+ players, a keeper and 5 bowlers'}</span></h2>
+      <div class="small mut">${cnt('BAT')} batters · ${cnt('WK')} keepers · ${cnt('AR')} all-rounders · ${cnt('BWL')} bowlers</div>
+      <div class="list" style="max-height:300px;overflow:auto;margin-top:6px">${pickedP.map((p, i) => `<div class="prow"><span class="nm">${i + 1}. ${esc(p.name)}</span><span class="tag ${p.role}">${p.role}</span><span class="mut small">${p.bat}/${p.bowl}</span><button class="sm dng" data-bx="${p.id}">x</button></div>`).join('') || '<div class="mut">Nobody yet: add players from the list on the right.</div>'}</div>
+      <div class="row" style="margin-top:8px"><button class="pri" id="bsave">Save team</button><button id="bclr">Clear players</button></div><div id="be" class="err"></div></div>
+    <div class="card"><h2>2 · The player pool</h2><div class="row">
+        <div><label>Search</label><input id="bq" value="${esc(BD.q)}" placeholder="name or team"></div>
+        <div><label>Category</label><select id="bfc"><option value="ALL">All categories</option>${Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${k === BD.fc ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
+        <div><label>Team</label><select id="bft"><option value="">Any team</option>${teamsIn.map(t => `<option value="${t.id}" ${t.id === BD.ft ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
+        <div><label>Role</label><select id="bro"><option value="">Any</option>${['BAT', 'WK', 'AR', 'BWL'].map(x => `<option ${x === BD.role ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+        <div><label>Min rating</label><input id="bmin" type="number" min="0" max="95" value="${BD.min}" style="width:70px"></div></div>
+      <div class="small mut" style="margin:6px 0">${list.length} match. <button class="sm" id="btop">Add the top 11 shown</button> Showing the best ${Math.min(list.length, BD.lim)}.</div>
+      <div class="list" style="max-height:480px;overflow:auto">${list.slice(0, BD.lim).map(x => `<label class="prow" style="color:var(--txt);cursor:pointer"><span class="nm"><input type="checkbox" class="bp" value="${x.p.id}" ${BD.picked.includes(x.p.id) ? 'checked' : ''}> ${esc(x.p.name)} <span class="mut small">${esc(x.team.name)}</span></span><span class="tag ${x.p.role}">${x.p.role}</span><span class="mut small">${x.p.bat}/${x.p.bowl}</span></label>`).join('')}</div>
+      ${list.length > BD.lim ? '<button class="sm" id="bmore">Show 120 more</button>' : ''}</div></div>
+    <div class="card"><h2>My built teams</h2>${Object.values(st.custom.nations).filter(n => n.kind).map(n => `<div class="prow"><span class="nm">${esc(n.name)} <span class="mut small">${esc(n.kind)} · ${st.custom.players.filter(p => p.nation === n.id).length} players</span></span><button class="sm dng" data-dn="${n.id}">Delete</button></div>`).join('') || '<div class="mut">None yet.</div>'}</div>`;
+    const keep = () => { BD.name = $('#bn').value; BD.kind = $('#bk').value; BD.cat = $('#bc').value; BD.color = $('#bcol').value; };
+    $('#bn').onchange = $('#bk').onchange = $('#bc').onchange = $('#bcol').onchange = keep;
+    const refilter = () => { keep(); BD.q = $('#bq').value; BD.fc = $('#bfc').value; BD.ft = $('#bft').value; BD.role = $('#bro').value; BD.min = +$('#bmin').value || 0; BD.lim = 120; builder(); };
+    ['#bq', '#bfc', '#bro', '#bmin'].forEach(x => $(x).onchange = refilter);
+    $('#bfc').onchange = () => { $('#bft').value = ''; refilter(); }; $('#bft').onchange = refilter;
+    if ($('#bmore')) $('#bmore').onclick = () => { keep(); BD.lim += 120; builder(); };
+    view.querySelectorAll('.bp').forEach(c => c.onchange = () => { keep(); BD.picked = c.checked ? BD.picked.concat(c.value) : BD.picked.filter(x => x !== c.value); builder(); });
+    view.querySelectorAll('[data-bx]').forEach(b => b.onclick = () => { keep(); BD.picked = BD.picked.filter(x => x !== b.dataset.bx); builder(); });
+    $('#btop').onclick = () => { keep(); list.slice(0, 11).forEach(x => { if (!BD.picked.includes(x.p.id)) BD.picked.push(x.p.id); }); builder(); };
+    $('#bclr').onclick = () => { keep(); BD.picked = []; builder(); };
+    view.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { delete st.custom.nations[b.dataset.dn]; st.custom.players = st.custom.players.filter(p => p.nation !== b.dataset.dn); S.save(); builder(); });
+    $('#bsave').onclick = () => {
+      keep(); const err = m => $('#be').textContent = m;
+      if (!BD.name.trim()) return err('Give the team a name.');
+      if (!ok) return err('A team needs at least 11 players, a wicket-keeper and 5 bowlers or all-rounders.');
+      let n = 1, code; do { code = 'B' + (Date.now() % 100000 + n++).toString(36).toUpperCase(); } while (nations()[code]);
+      st.custom.nations[code] = { id: code, name: BD.name.trim(), color: BD.color, cat: BD.cat, kind: BD.kind };
+      pickedP.forEach(p => st.custom.players.push({ id: 'C_' + code + '_' + p.id, name: p.name, nation: code, role: p.role, bat: p.bat, bowl: p.bowl, type: p.type || '', keeper: !!p.keeper, left: p.left }));
+      S.save(); Object.assign(BD, { name: '', picked: [] }); builder();
+    };
+  }
+
   /* ---------- manage ---------- */
   function manage() {
     const st = S.get(), ns = Object.values(nations());
     view.innerHTML = `<h1>Teams &amp; data</h1><div class="grid g2">
+      <div class="card" style="grid-column:1/-1"><h2>Team builder</h2><p class="small mut">Build an Emerging, Rising Stars, A, invitational or club side by picking players from every team in the game (all countries, franchises, clubs, A teams and Under-19s).</p><a href="#builder"><button class="pri">Open the team builder</button></a></div>
       <div class="card"><h2>Add a team or nation</h2><div class="row"><div><label>Name</label><input id="nn" placeholder="e.g. Nepal"></div><div><label>Code (3-4 letters)</label><input id="nc" size="5" maxlength="4" placeholder="NEP"></div><div><label>Category</label><select id="ncat">${catOptions('CLUB')}</select></div><div><label>Colour</label><input id="ncol" type="color" value="#3b82f6"></div><button class="pri" id="na">Add nation</button></div><div id="ne" class="err"></div>
         <p class="mut small">A team needs at least 11 players (with a keeper and 5 bowlers) before it can play.</p></div>
       <div class="card"><h2>Add a player</h2><div class="row"><div><label>Nation</label><select id="pn">${Object.entries(CATS).map(([k, v]) => `<optgroup label="${esc(v)}">${ns.filter(n => n.cat === k).map(n => `<option value="${n.id}">${esc(n.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>

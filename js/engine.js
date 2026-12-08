@@ -350,7 +350,7 @@
       const partTimer = p => p.role !== 'BWL' && p.bowl < 75;
       // part-timers only fill the overs the main bowlers' quotas cannot cover (e.g. 4 mains x 4 = 16 -> 4 part-time overs), and bowl them in the middle overs
       const mains = inn.fielders.filter(p => isBowler(p) && !partTimer(p)).length;
-      const ptAllowed = f.test ? 99 : Math.max(f.overs >= 40 && !inn.superOver ? 6 : 0, f.overs - mains * f.maxBowler);   // ODI: a few part-time overs are fine, they let the main bowlers be kept for the end
+      const ptAllowed = f.test ? 99 : Math.max(f.overs >= 40 && !inn.superOver ? (mains <= 4 ? 14 : 6) : 0, f.overs - mains * f.maxBowler);   // ODI: a few part-time overs are fine, they let the main bowlers be kept for the end
       let ptUsed = 0; Object.values(inn.bowl).forEach(b => { if (partTimer(b.p)) ptUsed += b.balls / 6; });
       const dscore = q => q.bowl + (q.death ? 20 : 0) + (q.type === 'f' ? 12 : q.type === 's' ? -8 : 0);   // who is kept for the last overs: pace / yorker bowlers first
       const frontline3 = inn.fielders.filter(isBowler).sort((a, b) => dscore(b) - dscore(a)).slice(0, 3).map(p => p.id);
@@ -422,7 +422,7 @@
         if (odiPlan && !crit && !partTimer(p)) {
           const od = bb / 6, isPace2 = pace2.includes(p.id);
           if (breakMode && isPace2) { s += od < 9 ? 22 : -40; }
-          else if (over < holdUntil) { const cap = p.type === 's' && !fewMains ? 99 : pace2.includes(p.id) ? 8 : mains4.includes(p.id) ? 6 : 99; if (od >= cap) s -= 80; }   // spinners may finish their 10 in the middle; the two main pacemen get 8 before the death and keep 2 for the end
+          else if (over < holdUntil) { const cap = p.type === 's' && !fewMains ? 99 : pace2.includes(p.id) ? 8 : mains4.includes(p.id) ? 6 : 99; const cap2 = fewMains ? Math.min(cap, 8) : cap; if (od >= cap2) s -= 80; }   // spinners may finish their 10 in the middle; the two main pacemen get 8 before the death and keep 2 for the end
         }
         if (crit) s = this.bowlEff(inn, p) + (this.r() - 0.5) * 3 + clamp((p.bowl - 60) * 0.6, -12, 14) - (partTimer(p) ? 30 : 0) + (p.death ? 8 : 0) + (left <= 3 ? (p.type === 'f' ? 5 : p.type === 's' ? -9 : 0) : 0);   // last 3 overs: pace and yorkers, not spin
         if (s > bs) { bs = s; best = p; }

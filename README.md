@@ -22,6 +22,18 @@ Open `index.html` in a browser. There is no build step and no server. It works o
 - **Records by category**: click any player in *Players* to see their record per category (Career per format, and each tournament per format). In a live match, each batter and the bowler show their record for that match's category.
 - **Stats and records**: career batting, bowling and fielding per format, team records, leaderboards (switchable by competition), and full saved scorecards.
 
+## Newer features
+- **Player game**: footwork with the arrow keys (Shift + left/right steers the shot), batter's-eye and bowler views, full screen, sound effects (on/off button), left-hand batters and left-arm bowlers shown and mirrored, crease markings, a ball pitching off the pitch is a no-ball, and a ball hit by the bat can never be a bye or leg-bye.
+- **Third umpire / DRS**: the third umpire is used only for catch and boundary checks; DRS reviews are on request.
+- **Test matches**: bowling spells (pace up to about 10 overs, spin about 20), Test-only fields, rain per day with a day-by-day table, declarations only with enough runs and time (first innings 550+), and a part-timer after a long wicketless spell.
+- **Fields**: limited-overs defensive, short-area and mixed fields; the auto field changes with the play; close fielders are named (slips, gully, silly point, short leg, bat-pad...).
+- **Part-timers**: in limited-overs matches the auto captain brings on a part-timer to break the batters' rhythm after an expensive over or against a set batter, and the change brings a higher mishit-wicket chance.
+- **Last-4-overs plan**: asked after the 15th over, second innings only. After a wicket you see the next batter and can send in someone else. The default captain is each team's real captain.
+- **Associate nations**: Netherlands, Scotland, USA, Nepal, UAE, Namibia, Oman, Canada and Papua New Guinea (ODI/T20 only).
+- **A teams and Under-19 teams** for every national side. These players are **generated** (made-up names, no real data) and also serve as a player pool: tick Senior / A team / Under-19 under "Your team" in Play Match and in tournament squads.
+- **Team builder** (home page or Teams & Data): build an Emerging, Rising Stars, A, invitational or club side by picking players from every team in the game.
+- Match summary card, awards and a day-by-day report in the final report.
+
 ## World events and tournament squads
 - **World Events** page: dated snapshot (7 Dec 2026, with source links) of recent results, ICC rankings, the World Test Championship and World Cup 2027 qualification, plus one-click set-up of the real competitions: ODI World Cup 2027, T20 World Cup, Champions Trophy, World Test Championship, women's World Cups, IPL, BBL, PSL, SA20, ILT20, The Hundred, WPL, WBBL and the Sri Lanka Major League.
 - **Tournament squads**: when you pick the team you play as, you also pick its squad by the tournament's rules (ICC events exactly 15, Test events 13-18, franchise leagues 15-25, club 11-16). The squad must be able to field a valid XI, and you pick your XI from it for every match.

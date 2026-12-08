@@ -321,9 +321,11 @@
       sp[end] = { id: b.id, n: 1, max: mx };
       return b;
     }
+    /* who may bowl at all: anyone with a bowling type rated 25+; a side with only 4 (or fewer) real bowlers may also use its token bowlers (15+) for a couple of overs */
+    canBowl(inn, p) { if (p.type === '') return false; if (p.bowl >= 25) return true; if (this.fmt.test || inn.superOver || p.bowl < 15) return false; return inn.fielders.filter(q => isBowler(q) && !(q.role !== 'BWL' && q.bowl < 75)).length <= 4; }
     chooseBowler0(inn) {
       const f = this.fmt, over = Math.floor(inn.balls / 6);
-      const squad = inn.fielders.filter(p => p.bowl >= 25 && (p.type !== ''));
+      const squad = inn.fielders.filter(p => this.canBowl(inn, p));
       let cand = squad.filter(p => p.id !== inn.lastBowler && (f.test || (inn.bowl[p.id] ? inn.bowl[p.id].balls : 0) < f.maxBowler * 6));
       if (!f.test && !inn.superOver) { const ok = this.bowlerOptions(inn).filter(o => o.ok).map(o => o.p); if (ok.length) cand = ok; }   // plan the whole innings: nobody over their quota, no consecutive overs, enough overs left to finish
       if (inn.superOver) cand = inn.fielders.filter(isBowler).sort((a, b) => b.bowl - a.bowl).slice(0, 1);
@@ -418,6 +420,7 @@
         /* ODI plan: the lead main bowler gets 7 overs before the death, the other three main bowlers are kept (about 5 each) for after over 40 -- or until the last 5 overs when the game is tight.
            When the batting side is collapsing or a partnership will not break, the two main pace bowlers carry on up to 9 overs each. */
         /* a side with only 4 (or fewer) real bowlers shares the middle overs with its part-timers so the main bowlers still have overs for the finish */
+        if (odiPlan && !crit && p.bowl < 25) { if (bb / 6 >= 2) s -= 80; else if (over < holdUntil && !breakMode && ptUsed < ptAllowed) s += 52; }
         if (odiPlan && !crit && fewMains && partTimer(p) && over < holdUntil && ptUsed < ptAllowed && bb / 6 < 3 && !breakMode) s += 34;
         if (odiPlan && !crit && !partTimer(p)) {
           const od = bb / 6, isPace2 = pace2.includes(p.id);
@@ -814,7 +817,7 @@
     }
     deliveryOptions(type) { return Object.keys(DELIVERIES).filter(k => DELIVERIES[k].types.indexOf(type) >= 0); }
     bowlerOptions(inn) {
-      const f = this.fmt, pool = inn.fielders.filter(p => p.type !== '' && p.bowl >= 25);
+      const f = this.fmt, pool = inn.fielders.filter(p => this.canBowl(inn, p));
       const bowled = p => (inn.bowl[p.id] ? inn.bowl[p.id].balls : 0);
       const over = Math.floor(inn.balls / 6), rem = f.test || inn.superOver ? 0 : f.overs - over - 1;   // overs still to bowl after this one
       const left = p => f.maxBowler - bowled(p) / 6;

@@ -76,6 +76,8 @@
   function mulberry(seed) { let a = seed >>> 0; return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   const isKeeper = p => p.role === 'WK' || !!p.keeper;
   const isBowler = p => p.type !== '' && p.bowl >= 45;
+  /* how many closing overs the bowling side plans: 6 in 50-over games, 4 in T20 and shorter */
+  const deathN = f => f && f.overs >= 40 ? 6 : 4;
   const overStr = b => Math.floor(b / 6) + (b % 6 ? '.' + (b % 6) : '');
 
   /* ---------- XI rules ---------- */
@@ -850,9 +852,9 @@
     /* once, when the 15th of 20 overs is finished (5 to go): ask the user's bowling side which bowlers should bowl the last 4 overs */
     needsDeathPlan(inn) {
       const f = this.fmt; if (!inn || inn.fielders !== this.xi[0] || inn.superOver || f.test || !f.overs || f.overs < 6 || inn.index !== 1 || inn.cur || inn.legalInOver !== 0 || inn._dAsked) return false;   // second innings only
-      if (Math.floor(inn.balls / 6) !== f.overs - 5 || inn.balls === 0) return false; inn._dAsked = true; return true;
+      if (Math.floor(inn.balls / 6) !== f.overs - deathN(f) - 1 || inn.balls === 0) return false; inn._dAsked = true; return true;
     }
-    deathSlot(inn) { const f = this.fmt; if (f.test || inn.superOver || !f.overs || f.overs < 6) return -1; const i = Math.floor(inn.balls / 6) - (f.overs - 4); return i >= 0 && i < 4 ? i : -1; }
+    deathSlot(inn) { const f = this.fmt; if (f.test || inn.superOver || !f.overs || f.overs < 6) return -1; const N = deathN(f), i = Math.floor(inn.balls / 6) - (f.overs - N); return i >= 0 && i < N ? i : -1; }
     deathPick(inn) { const i = this.deathSlot(inn); if (i < 0 || !this.death) return null; const pl = this.death[inn.fielders === this.xi[0] ? 0 : 1]; return pl && pl[i] ? pl[i] : null; }
     openingFor(inn) { return this.opening ? this.opening[inn.fielders === this.xi[0] ? 0 : 1] : null; }
     beginOver(inn, bowlerId, field) {
@@ -877,6 +879,6 @@
   }
   function pickOne(m, a) { return a[Math.floor(m.r() * a.length)]; }
 
-  const api = { customKey, FIELDS, DELIVERIES, SHOTS, FORMATS, PITCHES, Match, validateXI, autoPickXI, orderXI, posName, overStr, isBowler, overall, mulberry };
+  const api = { customKey, FIELDS, DELIVERIES, SHOTS, FORMATS, PITCHES, Match, validateXI, autoPickXI, orderXI, posName, overStr, isBowler, deathN, overall, mulberry };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.CricketEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -146,14 +146,14 @@
   /* ---------- XI picker ---------- */
   function picker(el, o) {
     // o: {team, fmt, title, startLabel, onStart}
-    const st = { ids: savedXI(o.team, o.fmt).map(p => p.id), cap: null, role: 'ALL', q: '', open: [null, null], death: [null, null, null, null] };
+    const st = { ids: savedXI(o.team, o.fmt).map(p => p.id), cap: null, role: 'ALL', q: '', open: [null, null], death: [null, null, null, null, null, null] };
     function compHtml(sel) { const c = r => sel.filter(p => p.role === r).length; return sel.length ? `<div class="small mut" style="margin-top:6px">Mix: ${c('WK')} WK · ${c('BAT')} BAT · ${c('AR')} AR · ${c('BWL')} BWL (ideal 1 WK, 4-5 BAT, 2-3 AR, 2-4 BWL). Order: openers, #3-#4, all-rounder, keeper, bowlers.</div>` : ''; }
     function openHtml(sel) { const bw = sel.filter(E.isBowler); if (bw.length < 2) return ''; const opt = i => `<select data-open="${i}"><option value="">Auto</option>${bw.map(p => `<option value="${p.id}" ${st.open[i] === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`; return `<div class="row small" style="margin-top:6px"><span>Bowls 1st over:</span>${opt(0)}<span>2nd over:</span>${opt(1)}<span class="mut">(rest are balanced automatically; best bowlers are saved for the last overs)</span></div>`; }
     /* the bowlers for the last 4 overs (limited-overs formats) */
     function deathHtml(sel) {
       const f = E.FORMATS[o.fmt], bw = sel.filter(E.isBowler); if (!f || f.test || !f.overs || f.overs < 6 || bw.length < 2) return '';
-      const opt = i => `<select data-death="${i}"><option value="">Auto</option>${bw.map(p => `<option value="${p.id}" ${st.death[i] === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`;
-      return `<div class="row small" style="margin-top:6px">${[0, 1, 2, 3].map(i => `<span>Over ${f.overs - 3 + i}:</span>${opt(i)}`).join('')}<span class="mut">(your bowlers for the last 4 overs; Auto = the game saves the best for the finish. A bowler cannot bowl two overs in a row or beyond their quota.)</span></div>`;
+      const N = E.deathN(f), opt = i => `<select data-death="${i}"><option value="">Auto</option>${bw.map(p => `<option value="${p.id}" ${st.death[i] === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`;
+      return `<div class="row small" style="margin-top:6px">${Array.from({ length: N }, (_, i) => i).map(i => `<span>Over ${f.overs - N + 1 + i}:</span>${opt(i)}`).join('')}<span class="mut">(your bowlers for the last ${N} overs; Auto = the game saves the best for the finish. A bowler cannot bowl two overs in a row or beyond their quota.)</span></div>`;
     }
     function xi() { return st.ids.map(id => o.team.players.find(p => p.id === id)).filter(Boolean); }
     function draw() {
@@ -180,7 +180,7 @@
           <h3>Who controls your team in the match?</h3><div class="small mut">Untick = the simulation plays that part automatically.</div>
           <div class="row" style="margin-top:4px">${[['bat', 'Batting: choose shot intent every ball'], ['bowl', 'Bowling: choose bowler each over + delivery every ball'], ['field', 'Fielding: choose field setting each over']].map(([k, t]) => `<label style="color:var(--txt)"><input type="checkbox" data-ctl="${k}" ${ctlPrefs()[k] ? 'checked' : ''}> ${t}</label>`).join('')}</div></div></div>`;
       el.querySelectorAll('[data-open]').forEach(c => c.onchange = () => { st.open[+c.dataset.open] = c.value || null; if (st.open[0] && st.open[0] === st.open[1]) st.open[1] = null; draw(); });
-      el.querySelectorAll('[data-death]').forEach(c => c.onchange = () => { st.death[+c.dataset.death] = c.value || null; for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) if (st.death[a] && st.death[a] === st.death[b] && Math.abs(a - b) === 1) st.death[b] = null; draw(); });
+      el.querySelectorAll('[data-death]').forEach(c => c.onchange = () => { st.death[+c.dataset.death] = c.value || null; for (let a = 0; a < 6; a++) for (let b = a + 1; b < 6; b++) if (st.death[a] && st.death[a] === st.death[b] && Math.abs(a - b) === 1) st.death[b] = null; draw(); });
       el.querySelectorAll('[data-ctl]').forEach(c => c.onchange = () => { ctlPrefs()[c.dataset.ctl] = c.checked; S.save(); });
       el.querySelector('#pq').oninput = e => { st.q = e.target.value; const pos = e.target.selectionStart; draw(); const i = el.querySelector('#pq'); i.focus(); i.setSelectionRange(pos, pos); };
       el.querySelector('#pr').onchange = e => { st.role = e.target.value; draw(); };
@@ -582,19 +582,19 @@
   /* after the 15th over: the bowling side picks who bowls overs 17-20 (any bowler within their quota, never two overs in a row) */
   function askDeathPlan(m) {
     return new Promise(res => {
-      const inn = m.cur, f = m.fmt, first = f.overs - 3, opts = m.bowlerOptions ? inn.fielders.filter(E.isBowler) : [];
+      const inn = m.cur, f = m.fmt, N = E.deathN(f), first = f.overs - N + 1, opts = m.bowlerOptions ? inn.fielders.filter(E.isBowler) : [];
       if (!inn || !opts.length) return res();
-      const used = p => (inn.bowl[p.id] ? inn.bowl[p.id].balls : 0), cur = (m.death && m.death[0]) || [null, null, null, null];
+      const used = p => (inn.bowl[p.id] ? inn.bowl[p.id].balls : 0), cur = (m.death && m.death[0]) || [];
       const sel = i => `<select data-dp="${i}"><option value="">Auto</option>${opts.slice().sort((a, b) => b.bowl - a.bowl).map(p => { const left = f.maxBowler - used(p) / 6; return `<option value="${p.id}" ${cur[i] === p.id ? 'selected' : ''} ${left < 1 ? 'disabled' : ''}>${esc(p.name)} (${typeName[p.type] || ''} ${p.bowl}, ${E.overStr(used(p))} ov bowled${left < 1 ? ', quota used' : ''})</option>`; }).join('')}</select>`;
       const wrap = document.createElement('div'); wrap.id = 'dpmodal'; wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;display:flex;align-items:center;justify-content:center;padding:12px';
-      wrap.innerHTML = `<div class="card" style="max-width:560px;width:100%;max-height:90vh;overflow:auto"><h2>🎯 ${f.overs - 5} overs done: plan the last 4 overs</h2>
-        <div class="small mut" style="margin-bottom:6px">${esc(m.teams[inn.bi].name)} ${inn.runs}/${inn.wkts} after ${E.overStr(inn.balls)} overs. Choose who bowls overs ${first} to ${f.overs}. Over ${f.overs - 4} is picked automatically. Auto = the game chooses. A bowler cannot bowl two overs in a row or beyond their quota; a plan that breaks this is skipped.</div>
-        ${[0, 1, 2, 3].map(i => `<div class="row" style="margin-top:4px"><span style="width:70px"><b>Over ${first + i}</b></span>${sel(i)}</div>`).join('')}
+      wrap.innerHTML = `<div class="card" style="max-width:560px;width:100%;max-height:90vh;overflow:auto"><h2>🎯 ${f.overs - N - 1} overs done: plan the last ${N} overs</h2>
+        <div class="small mut" style="margin-bottom:6px">${esc(m.teams[inn.bi].name)} ${inn.runs}/${inn.wkts} after ${E.overStr(inn.balls)} overs. Choose who bowls overs ${first} to ${f.overs}. Over ${f.overs - N} is picked automatically. Auto = the game chooses. A bowler cannot bowl two overs in a row or beyond their quota; a plan that breaks this is skipped.</div>
+        ${Array.from({ length: N }, (_, i) => i).map(i => `<div class="row" style="margin-top:4px"><span style="width:70px"><b>Over ${first + i}</b></span>${sel(i)}</div>`).join('')}
         <div class="row" style="margin-top:10px"><button class="pri" id="dpgo">Confirm</button><button id="dpauto">All auto</button><span id="dperr" class="err"></span></div></div>`;
       document.body.appendChild(wrap);
       const done = v => { m.death = m.death || [null, null]; m.death[0] = v && v.some(Boolean) ? v : null; wrap.remove(); res(true); };
       wrap.querySelector('#dpauto').onclick = () => done(null);
-      wrap.querySelector('#dpgo').onclick = () => { const v = [...wrap.querySelectorAll('[data-dp]')].map(x => x.value || null); for (let i = 0; i < 3; i++) if (v[i] && v[i] === v[i + 1]) return wrap.querySelector('#dperr').textContent = 'A bowler cannot bowl two overs in a row.'; done(v); };
+      wrap.querySelector('#dpgo').onclick = () => { const v = [...wrap.querySelectorAll('[data-dp]')].map(x => x.value || null); for (let i = 0; i < N - 1; i++) if (v[i] && v[i] === v[i + 1]) return wrap.querySelector('#dperr').textContent = 'A bowler cannot bowl two overs in a row.'; done(v); };
     });
   }
   const nextBatOn = () => ctlPrefs().nextBat !== false;

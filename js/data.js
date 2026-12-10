@@ -231,6 +231,8 @@
       'Maheesh Theekshana|BWL|20|80|s',
       'Dunith Wellalage|AR|55|74|s',
       'Sineth Jayawardena|BAT|64|22|s',
+      'Charith Asalanka|BAT|76|30|s',
+      'Angelo Mathews|AR|68|56|m',
       'Tharindu Ratnayake|AR|58|64|s',
       'Chamindu Wickramasinghe|AR|58|64|f',
       'Binura Fernando|BWL|14|68|f',

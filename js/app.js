@@ -94,6 +94,8 @@
     const ks = new Set(Object.keys(E.FORMATS).filter(k => !/^X\d+$/.test(k))), add = C => Object.values(C.players || {}).forEach(p => Object.keys(p.f).forEach(k => ks.add(k)));
     add(S.get()); S.get().tournaments.forEach(add); return [...ks];
   }
+  /* format tabs: All formats, T20, ODI, Test, ... (data-ft = format key) */
+  const fmtTabs = cur => `<div class="tabs"><button class="${cur === 'ALL' ? 'on' : ''}" data-ft="ALL">All formats</button>${fmtKeys().map(k => `<button class="${k === cur ? 'on' : ''}" data-ft="${k}">${esc(E.FORMATS[k] ? E.FORMATS[k].name : k)}</button>`).join('')}</div>`;
   const fmtOpts = (sel, list) => (list || Object.keys(E.FORMATS)).map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${k === 'CUSTOM' ? 'Custom overs…' : k === 'PRACTICE' ? 'Practice match (custom overs)' : E.FORMATS[k].name}</option>`).join('');
 
   /* ---------- router ---------- */
@@ -125,7 +127,8 @@
       <table><tr><th>#</th><th class="l">Player</th><th>Rating</th><th>Since start</th></tr>${list.map((x, i) => { const d = x[key] - x[base]; return `<tr><td>${i + 1}</td><td class="l">${esc(x.p.name)} <span class="mut small">${esc(x.team.name)}</span></td><td><b>${x[key]}</b></td><td class="${d > 0 ? 'ok' : d < 0 ? 'err' : 'mut'}">${d > 0 ? '+' : ''}${d}</td></tr>`; }).join('')}</table></div>`;
   }
   function rankings() {
-    view.innerHTML = `<h1>Team &amp; player rankings</h1>${ratingsCard('rk')}${playerRankCard('prk')}`;
+    view.innerHTML = `<h1>Team &amp; player rankings</h1><div class="card"><b>Player rankings by format</b>${fmtTabs(RC.fmt)}</div>${ratingsCard('rk')}${playerRankCard('prk')}`;
+    view.querySelectorAll('[data-ft]').forEach(b => b.onclick = () => { RC.fmt = b.dataset.ft; rankings(); });
     $('#rk').onchange = e => { rankings.cat = e.target.value; rankings(); };
     view.querySelectorAll('[data-prk]').forEach(b => b.onclick = () => { playerRankCard.kind = b.dataset.prk; rankings(); });
   }
@@ -1045,7 +1048,7 @@
     let list = ns.filter(t => PL.nation === 'ALL' || t.id === PL.nation).flatMap(n => n.players).filter(p => !seen.has(p.id) && seen.add(p.id)).filter(p => (PL.style === 'ALL' || (p.bowl >= 10 && p.type === PL.style)) && (PL.arm === 'ALL' || (p.bowl >= 10 && p.type && (isLeftArm(p) ? 'L' : 'R') === PL.arm)) && (PL.hand === 'ALL' || (isLeft(p) ? 'L' : 'R') === PL.hand)).filter(p => (PL.role === 'ALL' || p.role === PL.role || PL.role === 'BAT' || (PL.role === 'BWL' && p.role === 'AR')) && p.name.toLowerCase().includes(PL.q.toLowerCase()));
     const ag = p => agg[p.id] || {};   // most runs (most wickets for bowlers) first; players with no matches follow in rating order
     list.sort((a, b) => PL.sort === 'name' ? a.name.localeCompare(b.name) : PL.role === 'BWL' ? (ag(b).w || 0) - (ag(a).w || 0) || b.bowl - a.bowl : (ag(b).runs || 0) - (ag(a).runs || 0) || (PL.role === 'BAT' ? b.bat - a.bat : rating(b) - rating(a)));
-    view.innerHTML = `<h1>Players &amp; records</h1><div id="prof"></div><div class="card"><div class="row">
+    view.innerHTML = `<h1>Players &amp; records</h1><div id="prof"></div><div class="card">${fmtTabs(PL.fmt)}<div class="row">
       <input id="q" placeholder="Search" value="${esc(PL.q)}">
       <select id="pc"><option value="ALL">All categories</option>${catOptions(PL.cat)}</select>
       <select id="n"><option value="ALL">All teams</option>${ns.map(n => `<option value="${n.id}" ${n.id === PL.nation ? 'selected' : ''}>${esc(n.name)}</option>`).join('')}</select>
@@ -1053,7 +1056,6 @@
       <select id="bs" title="Bowling style"><option value="ALL">Any bowling style</option>${[['f', 'Fast'], ['m', 'Medium'], ['s', 'Spin']].map(x => `<option value="${x[0]}" ${PL.style === x[0] ? 'selected' : ''}>${x[1]} bowlers</option>`).join('')}</select>
       <select id="ba" title="Bowling arm"><option value="ALL">Any bowling arm</option><option value="L" ${PL.arm === 'L' ? 'selected' : ''}>Left-arm bowlers</option><option value="R" ${PL.arm === 'R' ? 'selected' : ''}>Right-arm bowlers</option></select>
       <select id="bh" title="Batting hand"><option value="ALL">Any batting hand</option><option value="L" ${PL.hand === 'L' ? 'selected' : ''}>Left-hand batters</option><option value="R" ${PL.hand === 'R' ? 'selected' : ''}>Right-hand batters</option></select>
-      <select id="f"><option value="ALL">All formats</option>${fmtKeys().map(k => `<option value="${k}" ${k === PL.fmt ? 'selected' : ''}>${E.FORMATS[k].name}</option>`).join('')}</select>
       ${scopeSelect(PL.scope, 'sc', true)}<span class="mut small">Stats come from matches played in this game.</span></div>
       <div class="small mut" style="margin-top:8px"><b>Key:</b> <b>rhb</b> right-hand bat · <b>lhb</b> left-hand bat · <b>rf</b> right-arm fast · <b>lf</b> left-arm fast · <b>rm</b> right-arm medium · <b>lm</b> left-arm medium · <b>rs</b> right-arm spin · <b>ls</b> left-arm spin. Bat rating and Bowl rating are out of 100; a dash means the player does not bowl.</div>${(() => { const any = Object.values(agg).some(a => a.m > 0); if (any) return ''; const all = S.aggregate('ALL', PL.scope).some(a => a.m > 0); return `<div class="small" style="margin-top:8px;color:#e8b04a">${all && PL.fmt !== 'ALL' ? 'No ' + esc(E.FORMATS[PL.fmt] ? E.FORMATS[PL.fmt].name : PL.fmt) + ' matches here. Set the format to "All formats" to see the runs.' : 'No player stats recorded for this selection yet.'}</div>`; })()}</div>
       <div class="card"><table><tr><th>Player</th><th>Nat</th><th>Role</th><th title="Batting rating out of 100">Bat rating</th><th title="Bowling rating out of 100. A dash means the player does not bowl">Bowl rating</th><th title="Matches played">Mat</th><th title="Innings batted">Inn</th><th>Runs</th><th>Avg</th><th>SR</th><th>HS</th><th>100/50</th><th>Wkts</th><th>BBI</th><th>Econ</th><th>Ct</th></tr>
@@ -1061,7 +1063,7 @@
         <td>${a.m || 0}</td><td>${a.inn || 0}</td><td>${a.runs || 0}</td><td>${f1(a.avg)}</td><td>${f1(a.sr, 1)}</td><td>${a.inn ? a.hs + (a.hsNo ? '*' : '') : '-'}</td><td>${a.hun || 0}/${a.fif || 0}</td><td>${a.w || 0}</td><td>${a.w ? a.bbW + '/' + a.bbR : '-'}</td><td>${f1(a.econ)}</td><td>${(a.c || 0) + (a.st || 0)}</td></tr>`; }).join('')}</table></div>`;
     const bind = (id, k) => $(id).onchange = e => { PL[k] = e.target.value; players(); };
     view.querySelectorAll('[data-pid]').forEach(a => a.onclick = e => { e.preventDefault(); profile(allTeams().flatMap(n => n.players).find(p => p.id === a.dataset.pid)); });
-    bind('#pc', 'cat'); bind('#n', 'nation'); bind('#r', 'role'); bind('#f', 'fmt'); bind('#bs', 'style'); bind('#ba', 'arm'); bind('#bh', 'hand'); $('#sc').onchange = e => { PL.scope = e.target.value; PL.fmt = 'ALL'; players(); };
+    bind('#pc', 'cat'); bind('#n', 'nation'); bind('#r', 'role'); view.querySelectorAll('[data-ft]').forEach(b => b.onclick = () => { PL.fmt = b.dataset.ft; players(); }); bind('#bs', 'style'); bind('#ba', 'arm'); bind('#bh', 'hand'); $('#sc').onchange = e => { PL.scope = e.target.value; PL.fmt = 'ALL'; players(); };
     $('#q').oninput = e => { PL.q = e.target.value; const p = e.target.selectionStart; players(); const i = $('#q'); i.focus(); i.setSelectionRange(p, p); };
   }
 

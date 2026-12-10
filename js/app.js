@@ -383,7 +383,7 @@
           /* DRS: when the user's batter is given out lbw / caught / stumped the user may ask for a review (a limited number per innings) */
           const drs = need.type === 'bat' && ev.wicket && ['lbw', 'ct', 'st'].indexOf(ev.outKind) >= 0 && m.reviewsLeft > 0 && !ev.inningsEnd && !m.finished ? { left: m.reviewsLeft, kind: ev.outKind, go: () => m.review(ev) } : null;
           await A.offerReplay(drs); if (stopped || !$('#ar')) return;
-          if (need.type === 'bat' && ev.wicket && ev.newBatterId && !ev.inningsEnd && !m.finished && nextBatOn()) { await askNextBatter(m, ev); if (stopped || !$('#ar')) return; G.setState(m); paint(); }
+          if (need.type === 'bat' && ev.wicket && ev.newBatterId && !ev.inningsEnd && !m.finished && nextBatOn(m)) { await askNextBatter(m, ev); if (stopped || !$('#ar')) return; G.setState(m); paint(); }
           if (drs && drs.result) { comm.push({ t: drs.result.overturned ? 'DRS review: decision overturned, ' + ev.outName + ' is NOT OUT.' : 'DRS review: decision stands, ' + ev.outName + ' is out.', c: drs.result.overturned ? 'b' : 'w' }); G.setState(m); paint(); }
         }
         if (m.finished) break;
@@ -617,7 +617,7 @@
       }
     }
     function afterStep() { paint(); if (m.finished) { stop(); setTimeout(() => finish(m, o), animating ? 2200 : 400); } }
-    function ball(ctl) { if (lift || openAsk) return; if (checkLift()) return; const idx = m.cur.index; const ev = m.step(ctl || { auto: true }); if (ev && ev.kind === 'need') { stop(); paint(); return; } push(ev); const askNB = !!(ev && ev.wicket && ev.newBatterId && !ev.inningsEnd && !m.finished && m.cur && m.cur.bi === 0 && nextBatOn()); if (askNB) { const wasAuto = auto; stop(); askNextBatter(m, ev).then(() => { paint(); if (wasAuto) start(); }); }
+    function ball(ctl) { if (lift || openAsk) return; if (checkLift()) return; const idx = m.cur.index; const ev = m.step(ctl || { auto: true }); if (ev && ev.kind === 'need') { stop(); paint(); return; } push(ev); const askNB = !!(ev && ev.wicket && ev.newBatterId && !ev.inningsEnd && !m.finished && m.cur && m.cur.bi === 0 && nextBatOn(m)); if (askNB) { const wasAuto = auto; stop(); askNextBatter(m, ev).then(() => { paint(); if (wasAuto) start(); }); }
       if (showG && ev && ev.kind === 'ball') { const tok = ++animating; G.setSpeed(aSpeed); G.play(ev, () => { if (tok === animating) { animating = 0; G.setState(m); } }); } if (m.cur.index !== idx && !m.finished) { comm.push({ t: '— Innings break —', c: 'o' }); if (m.fmt.test === false) stop(); } afterStep(); }
     $('#b1').onclick = () => { stop(); ball(); };
     $('#b2').onclick = () => { stop(); animating = 0; G.skip(); if (m.finished || lift || openAsk || checkLift()) return; const idx = m.cur.index; let g = 0; while (!m.finished && g++ < 40) { const e = m.step({ auto: true }); push(e); if (e.overEnd || m.cur.index !== idx) break; } afterStep(); };
@@ -684,12 +684,12 @@
         <div>Next batter in: <b>${esc(nb.p.name)}</b> <span class="mut small">(${nb.p.role} · bat ${nb.p.bat})</span></div>
         <div class="small mut" style="margin:6px 0">Send in someone else from your team if you want (a night-watchman, a hitter, an all-rounder):</div>
         <div class="list">${rest.map((p, i) => `<label class="prow" style="margin:0;cursor:pointer"><input type="radio" name="nbp" value="${p.id}" ${p.id === ev.newBatterId ? 'checked' : ''}> <span class="nm">${esc(p.name)}${i === 0 ? ' <span class="mut small">(next in order)</span>' : ''}</span><span class="tag ${p.role}">${p.role}</span><span class="rt">Bat ${p.bat}${p.bowl >= 40 ? ' · Bowl ' + p.bowl : ''}</span></label>`).join('')}</div>
-        <label style="color:var(--txt);margin-top:8px;display:block"><input type="checkbox" id="nbask" ${ctlPrefs().nextBat !== false ? 'checked' : ''}> Ask me after every wicket</label>
+        <label style="color:var(--txt);margin-top:8px;display:block"><input type="checkbox" id="nbask" checked> Ask me after every wicket <span class="mut small">(unticking stops it for this innings only)</span></label>
         <div class="row" style="margin-top:8px"><button class="pri" id="nbgo">Send in</button><span id="nberr" class="err"></span></div></div>`;
       document.body.appendChild(wrap);
       wrap.querySelector('#nbgo').onclick = () => {
         const v = (wrap.querySelector('input[name="nbp"]:checked') || {}).value, er = v ? m.swapIncoming(ev, v) : null; if (er) return wrap.querySelector('#nberr').textContent = er;
-        ctlPrefs().nextBat = wrap.querySelector('#nbask').checked; S.save(); wrap.remove(); res(true);
+        if (!wrap.querySelector('#nbask').checked) { m.noAskBat = m.noAskBat || {}; m.noAskBat[m.cur.index] = true; } wrap.remove(); res(true);
       };
     });
   }
@@ -720,7 +720,8 @@
       wrap.querySelector('#dpgo').onclick = () => { const v = [...wrap.querySelectorAll('[data-dp]')].map(x => x.value || null); for (let i = 0; i < N - 1; i++) if (v[i] && v[i] === v[i + 1]) return wrap.querySelector('#dperr').textContent = 'A bowler cannot bowl two overs in a row.'; const over = opts.find(p => v.filter(x => x === p.id).length > leftOv(p)); if (over) return wrap.querySelector('#dperr').textContent = over.name + ' does not have that many overs left.'; done(v); };
     });
   }
-  const nextBatOn = () => ctlPrefs().nextBat !== false;
+  /* 'Ask me after every wicket' is switched off for one innings only: it is remembered on the match, never for later matches or the whole game */
+  const nextBatOn = m => !(m && m.cur && m.noAskBat && m.noAskBat[m.cur.index]);
   function awardsHTML(list, title) {
     if (!list || !list.length) return '';
     return `<div class="card"><h2>${esc(title || 'Match awards')}</h2><div class="list">${list.map(a => `<div class="prow"><span class="nm">${AWI[a.k] || '🏅'} <b>${esc(S.AWARDS[a.k])}</b></span><span>${esc(a.name)} <span class="mut small">${esc(a.team || a.nation || '')}</span></span><span class="rt">${esc(a.d || '')}</span></div>`).join('')}</div></div>`;

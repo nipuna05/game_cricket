@@ -1057,6 +1057,7 @@
       <select id="pc"><option value="ALL">All categories</option>${catOptions(PL.cat)}</select>
       <select id="n"><option value="ALL">All teams</option>${ns.map(n => `<option value="${n.id}" ${n.id === PL.nation ? 'selected' : ''}>${esc(n.name)}</option>`).join('')}</select>
       <select id="r">${['ALL', 'BAT', 'WK', 'AR', 'BWL'].map(r => `<option ${r === PL.role ? 'selected' : ''}>${r}</option>`).join('')}</select>
+      ${PL.view === 'stats' ? `<select id="f" title="Match type"><option value="ALL">All match types</option>${fmtKeys().map(k => `<option value="${k}" ${k === PL.fmt ? 'selected' : ''}>${E.FORMATS[k] ? E.FORMATS[k].name : k}</option>`).join('')}</select>` : ''}
       <select id="bs" title="Bowling style"><option value="ALL">Any bowling style</option>${[['f', 'Fast'], ['m', 'Medium'], ['s', 'Spin']].map(x => `<option value="${x[0]}" ${PL.style === x[0] ? 'selected' : ''}>${x[1]} bowlers</option>`).join('')}</select>
       <select id="ba" title="Bowling arm"><option value="ALL">Any bowling arm</option><option value="L" ${PL.arm === 'L' ? 'selected' : ''}>Left-arm bowlers</option><option value="R" ${PL.arm === 'R' ? 'selected' : ''}>Right-arm bowlers</option></select>
       <select id="bh" title="Batting hand"><option value="ALL">Any batting hand</option><option value="L" ${PL.hand === 'L' ? 'selected' : ''}>Left-hand batters</option><option value="R" ${PL.hand === 'R' ? 'selected' : ''}>Right-hand batters</option></select>
@@ -1068,7 +1069,7 @@
         <td>${a.m || 0}</td><td>${a.inn || 0}</td><td>${a.runs || 0}</td><td>${f1(a.avg)}</td><td>${f1(a.sr, 1)}</td><td>${a.inn ? a.hs + (a.hsNo ? '*' : '') : '-'}</td><td>${a.hun || 0}/${a.fif || 0}</td><td>${a.w || 0}</td><td>${a.w ? a.bbW + '/' + a.bbR : '-'}</td><td>${f1(a.econ)}</td><td>${(a.c || 0) + (a.st || 0)}</td></tr>`; }).join('')}`}</table></div>`;
     const bind = (id, k) => $(id).onchange = e => { PL[k] = e.target.value; players(); };
     view.querySelectorAll('[data-pid]').forEach(a => a.onclick = e => { e.preventDefault(); profile(allTeams().flatMap(n => n.players).find(p => p.id === a.dataset.pid)); });
-    view.querySelectorAll('[data-pv]').forEach(b => b.onclick = () => { PL.view = b.dataset.pv; players(); }); bind('#pc', 'cat'); bind('#n', 'nation'); bind('#r', 'role'); view.querySelectorAll('[data-ft]').forEach(b => b.onclick = () => { PL.fmt = b.dataset.ft; players(); }); bind('#bs', 'style'); bind('#ba', 'arm'); bind('#bh', 'hand'); if ($('#sc')) $('#sc').onchange = e => { PL.scope = e.target.value; PL.fmt = 'ALL'; players(); };
+    view.querySelectorAll('[data-pv]').forEach(b => b.onclick = () => { PL.view = b.dataset.pv; players(); }); bind('#pc', 'cat'); bind('#n', 'nation'); bind('#r', 'role'); view.querySelectorAll('[data-ft]').forEach(b => b.onclick = () => { PL.fmt = b.dataset.ft; players(); }); if ($('#f')) bind('#f', 'fmt'); bind('#bs', 'style'); bind('#ba', 'arm'); bind('#bh', 'hand'); if ($('#sc')) $('#sc').onchange = e => { PL.scope = e.target.value; PL.fmt = 'ALL'; players(); };
     $('#q').oninput = e => { PL.q = e.target.value; const p = e.target.selectionStart; players(); const i = $('#q'); i.focus(); i.setSelectionRange(p, p); };
   }
 

@@ -906,7 +906,7 @@
       if (this.finished || !this.control) return null;
       const inn = this.cur; if (inn.superOver) return null;
       if (this.userFielding(inn)) {
-        if (inn.legalInOver === 0 && !inn.cur && (this.control.bowl || this.control.field)) return { type: 'over', over: Math.floor(inn.balls / 6) + 1, bowl: !!this.control.bowl, field: !!this.control.field, options: this.bowlerOptions(inn, true), fields: this.allowedFields(inn), pp: this.inPP(inn), maxOut: this.maxOutside(inn), curField: inn.field || 'balanced', planned: this.deathPick(inn) };
+        if (inn.legalInOver === 0 && !inn.cur && (this.control.bowl || this.control.field)) return { type: 'over', over: Math.floor(inn.balls / 6) + 1, bowl: !!this.control.bowl, field: !!this.control.field, options: this.bowlerOptions(inn, true), fields: this.allowedFields(inn), pp: this.inPP(inn), maxOut: this.maxOutside(inn), curField: inn.field || 'balanced', planned: this.deathPick(inn), keeper: (() => { const rk = inn.keeper0 || inn.keeper; return rk ? { id: rk.id, name: rk.name, exp: inn.fielders.filter(q => q.id !== rk.id && isKeeper(q)).map(q => q.id) } : null; })() };
         if (this.control.bowl && inn.cur) return { type: 'delivery', options: this.deliveryOptions(this.tp(inn.bowl[inn.cur].p)), bouncers: inn.bouncers || 0 };
         return null;
       }
@@ -922,12 +922,12 @@
     deathSlot(inn) { const f = this.fmt; if (f.test || inn.superOver || !f.overs || f.overs < 6) return -1; const N = deathN(f), i = Math.floor(inn.balls / 6) - (f.overs - N); return i >= 0 && i < N ? i : -1; }
     deathPick(inn) { const i = this.deathSlot(inn); if (i < 0 || !this.death) return null; const pl = this.death[inn.fielders === this.xi[0] ? 0 : 1]; return pl && pl[i] ? pl[i] : null; }
     openingFor(inn) { return this.opening ? this.opening[inn.fielders === this.xi[0] ? 0 : 1] : null; }
-    beginOver(inn, bowlerId, field) {
+    beginOver(inn, bowlerId, field, keeperId) {
       const bw = bowlerId ? inn.fielders.find(p => p.id === bowlerId) : this.chooseBowler(inn);
       if (bowlerId && !this.canBowl(inn, bw)) { this.bowlAs = this.bowlAs || {}; if (!this.bowlAs[bw.id]) this.bowlAs[bw.id] = { bowl: 38, type: bw.type || 'm' }; }
       inn.cur = bw.id; inn.bouncers = 0;
       /* the keeper bowls: another fielder takes the gloves for that over, then the real keeper goes back behind the stumps */
-      { const rk = inn.keeper0 || (inn.keeper0 = inn.keeper); if (rk && rk.id === bw.id) { const sub = inn.fielders.filter(q => q.id !== bw.id).sort((a, b) => (isKeeper(b) ? 1 : 0) - (isKeeper(a) ? 1 : 0) || a.bowl - b.bowl)[0]; inn.keeper = sub; this.say(sub.name + ' takes the gloves while ' + bw.name + ' bowls this over.'); } else inn.keeper = rk; }
+      { const rk = inn.keeper0 || (inn.keeper0 = inn.keeper); if (rk && rk.id === bw.id) { const sub = (keeperId && inn.fielders.find(q => q.id === keeperId && q.id !== bw.id)) || inn.fielders.filter(q => q.id !== bw.id).sort((a, b) => (isKeeper(b) ? 1 : 0) - (isKeeper(a) ? 1 : 0) || a.bowl - b.bowl)[0]; inn.keeper = sub; this.say(sub.name + ' takes the gloves while ' + bw.name + ' bowls this over.'); } else inn.keeper = rk; }
       if (!inn.bowl[bw.id]) inn.bowl[bw.id] = { p: bw, balls: 0, runs: 0, wkts: 0, maidens: 0, w: 0, nb: 0 };
       inn._prev2 = inn._prev1; inn._prev1 = inn.overRuns || 0; inn.overRuns = 0; inn.overBalls = [];
       /* stop clock (limited-overs): the fielding side must start the next over within 60 seconds; two warnings, then 5 penalty runs for every further breach */
@@ -945,8 +945,9 @@
       const inn = this.cur;
       if (o.bowlerId) { const opt = this.bowlerOptions(inn, true).find(x => x.p.id === o.bowlerId); if (!opt) return 'Not a valid bowler.'; if (!opt.ok) return opt.p.name + ' ' + opt.why + '.';
         if (!this.canBowl(inn, opt.p)) { this.bowlAs = this.bowlAs || {}; if (!this.bowlAs[opt.p.id]) this.bowlAs[opt.p.id] = { bowl: 38, type: opt.p.type || 'm' }; } }
+      if (o.bowlerId) { const rk = inn.keeper0 || inn.keeper; if (rk && rk.id === o.bowlerId && !o.keeperId && !inn.fielders.some(q => q.id !== rk.id && isKeeper(q))) return 'Pick who keeps wicket while ' + rk.name + ' bowls.'; }
       if (o.field && this.allowedFields(inn).indexOf(o.field) < 0) return 'That field is not allowed now: ' + this.fieldWhy(inn, o.field) + '.';
-      this.beginOver(inn, o.bowlerId || null, o.field || null); return null;
+      this.beginOver(inn, o.bowlerId || null, o.field || null, o.keeperId || null); return null;
     }
     playAll() { let g = 0; while (!this.finished && g++ < 200000) this.step({ auto: true }); return this; }
     // one over (or until innings/match change)

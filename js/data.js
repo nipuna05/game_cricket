@@ -208,7 +208,7 @@
     SL: { name: 'Sri Lanka', color: '#0b3d91', players: [
       'Kusal Mendis|WK|78|0|s',
       'Anjala Bandara|WK|64|0|',
-      'Dinesh Chandimal|BAT|72|0|s',
+      'Dinesh Chandimal|BAT|72|0|s|K',
       'Pasindu Sooriyabandara|BAT|64|0|',
       'Lahiru Udara|WK|67|0|',
       'Pathum Nissanka|BAT|80|0|',
@@ -264,7 +264,7 @@
       'Vitel Lawes|BWL|14|68|s',
       'Gudakesh Motie|BWL|15|78|s',
       'Shimron Hetmyer|BAT|80|0|',
-      'Kamil Pooran|BAT|64|0|',
+      'Kamil Pooran|BAT|64|0||K',
       'Rovman Powell|BAT|78|40|m',
       'Quentin Sampson|BAT|64|22|f',
       'Romario Shepherd|AR|66|72|f',
@@ -543,8 +543,8 @@
     return nations;
   }
   function parsePlayer(s, code, i) {
-    const [name, role, bat, bowl, type] = s.split('|');
-    return { id: code + '_' + (i + 1), name, nation: code, role, bat: +bat, bowl: +bowl, type: type || '' };
+    const [name, role, bat, bowl, type, k] = s.split('|');   // a 6th field K = a regular keeper who is listed under another role
+    const p = { id: code + '_' + (i + 1), name, nation: code, role, bat: +bat, bowl: +bowl, type: type || '' }; if (k === 'K') p.keeper = true; return p;
   }
   const api = { build, parsePlayer, RAW };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.CricketData = api;

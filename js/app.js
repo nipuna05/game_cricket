@@ -230,7 +230,7 @@
             <span class="rt">Bat ${p.bat} · Bowl ${p.bowl}${p.type ? ' ' + typeName[p.type] : ''}</span></div>`).join('')}</div></div>
         <div class="card"><h2>${esc(o.title)} <span class="mut small">${sel.length}/${XN(o.fmt)}</span></h2>
           <div class="list">${sel.map((p, i) => `<div class="prow"><span style="width:64px" class="mut small">${i + 1} ${E.posName(i)}</span>
-            <span class="nm">${esc(p.name)}${st.cap === p.id ? ' <b class="ok">(C)</b>' : ''}${p.role === 'WK' ? ' †' : ''}</span><span class="tag ${p.role}">${p.role}</span>
+            <span class="nm">${esc(p.name)}${st.cap === p.id ? ' <b class="ok">(C)</b>' : ''}${p.role === 'WK' || p.keeper ? ' †' : ''}</span><span class="tag ${p.role}">${p.role}${p.keeper && p.role !== 'WK' ? ' · keeps' : ''}</span>
             <button class="sm" data-up="${i}">▲</button><button class="sm" data-dn="${i}">▼</button><button class="sm" data-cap="${p.id}">C</button><button class="sm dng" data-rm="${p.id}">✕</button></div>`).join('') || '<div class="prow mut">Click players on the left to add them. Order = batting order.</div>'}</div>
           ${compHtml(sel)}${openHtml(sel)}
           ${errs.map(e => `<div class="err">⚠ ${esc(e)}</div>`).join('')}${!errs.length ? '<div class="ok">✔ XI is valid for ' + E.FORMATS[o.fmt].name + '</div>' : ''}
@@ -585,11 +585,14 @@
         box.innerHTML = `<h3>Over ${pend.over}: your call as captain</h3>
           ${pend.bowl ? `<table><tr><th class="l">Pick bowler</th><th>Type</th><th>O</th><th>R</th><th>W</th><th>Rating</th><th></th></tr>${pend.options.slice().sort((x, y) => (E.isBowler(y.p) ? 1 : 0) - (E.isBowler(x.p) ? 1 : 0) || y.p.bowl - x.p.bowl).map(o => `<tr class="${o.ok ? '' : 'mut'}"><td class="l"><label style="color:inherit;margin:0"><input type="radio" name="bw" value="${o.p.id}" ${o.ok ? '' : 'disabled'} ${pend.planned === o.p.id && o.ok ? 'checked' : ''}> ${esc(o.p.name)}${pend.planned === o.p.id ? ' <b class="ok">★ your plan for this over</b>' : ''}</label></td><td>${typeName[o.p.type] || 'part-time'}${o.p.role === 'WK' || o.p.keeper ? ' (keeper)' : ''}</td><td>${o.ov}</td><td>${o.runs}</td><td>${o.wkts}</td><td>${o.p.bowl}</td><td class="l small">${o.ok ? '' : esc(o.why)}</td></tr>`).join('')}</table>` : '<div class="mut small">Bowler chosen automatically.</div>'}
           ${pend.field ? `<h3>Field plan <span class="mut small">(max ${pend.maxOut} outside the circle ${pend.pp ? '- powerplay' : 'now'}${m.fmt.test ? '' : ''})</span></h3><div class="list">${Object.keys(FN).map(k => { const ok = pend.fields.indexOf(k) >= 0; return `<label class="prow ${ok ? '' : 'mut'}" style="margin:0"><input type="radio" name="fl" value="${k}" ${k === pend.curField && ok || (!pend.fields.includes(pend.curField) && k === 'balanced') ? 'checked' : ''} ${ok ? '' : 'disabled'}> <b>${FN[k].name}</b> <span class="small mut">${FN[k].out} out · ${esc(FN[k].desc)}${ok ? '' : ' · not allowed here'}</span></label>`; }).join('')}</div>` : ''}
+          ${pend.bowl && pend.keeper ? `<div id="kp" style="display:none;margin-top:8px"><label>🧤 ${esc(pend.keeper.name)} is the keeper. Who keeps wicket while they bowl?</label><select id="kps">${pend.keeper.exp.length ? '' : '<option value="">- choose a keeper -</option>'}${inn.fielders.filter(q => q.id !== pend.keeper.id).sort((a, b) => (pend.keeper.exp.includes(b.id) ? 1 : 0) - (pend.keeper.exp.includes(a.id) ? 1 : 0)).map(q => `<option value="${q.id}">${esc(q.name)}${pend.keeper.exp.includes(q.id) ? ' (has kept before)' : ''}</option>`).join('')}</select></div>` : ''}
           <div class="row" style="margin-top:8px"><button class="pri" id="ov-ok">Confirm over</button><span id="ov-err" class="err"></span></div>`;
+        const kpUpd = () => { const b = box.querySelector('[name=bw]:checked'), kp = $('#kp'); if (kp) kp.style.display = b && pend.keeper && b.value === pend.keeper.id ? '' : 'none'; };
+        box.querySelectorAll('[name=bw]').forEach(r => r.onchange = kpUpd); kpUpd();
         $('#ov-ok').onclick = () => {
           const bw = box.querySelector('[name=bw]:checked'), fl = box.querySelector('[name=fl]:checked');
           if (pend.bowl && !bw) return $('#ov-err').textContent = 'Choose a bowler.';
-          const err = m.setOver({ bowlerId: bw ? bw.value : null, field: fl ? fl.value : null });
+          const kps = $('#kps'), err = m.setOver({ bowlerId: bw ? bw.value : null, field: fl ? fl.value : null, keeperId: kps && bw && pend.keeper && bw.value === pend.keeper.id && kps.value ? kps.value : null });
           if (err) return $('#ov-err').textContent = err;
           comm.push({ t: 'Over ' + pend.over + ': ' + (inn.bowl[inn.cur].p.name) + ' to bowl, ' + FN[inn.field].name + ' field.', c: 'o' }); paint();
         };
@@ -1047,7 +1050,7 @@
       <select id="f"><option value="ALL">All formats</option>${fmtKeys().map(k => `<option value="${k}" ${k === PL.fmt ? 'selected' : ''}>${E.FORMATS[k].name}</option>`).join('')}</select>
       ${scopeSelect(PL.scope, 'sc')}<span class="mut small">Stats come from matches played in this game.</span></div></div>
       <div class="card"><table><tr><th>Player</th><th>Nat</th><th>Role</th><th>Bat</th><th>Bowl</th><th>M</th><th>Runs</th><th>Avg</th><th>SR</th><th>HS</th><th>100/50</th><th>Wkts</th><th>BBI</th><th>Econ</th><th>Ct</th></tr>
-      ${list.slice(0, 300).map(p => { const a = agg[p.id] || {}; return `<tr><td><a href="#players" data-pid="${p.id}">${esc(p.name)}</a></td><td>${esc(p.nation)}</td><td><span class="tag ${p.role}">${p.role}</span></td><td>${p.bat}</td><td>${p.bowl}${p.type ? ' ' + p.type : ''}</td>
+      ${list.slice(0, 300).map(p => { const a = agg[p.id] || {}; return `<tr><td><a href="#players" data-pid="${p.id}">${esc(p.name)}</a></td><td>${esc(p.nation)}</td><td><span class="tag ${p.role}">${p.role}</span>${p.keeper && p.role !== 'WK' ? ' <span class="mut small" title="Has kept wicket">🧤 keeps</span>' : ''}</td><td>${p.bat}</td><td>${p.bowl}${p.type ? ' ' + p.type : ''}</td>
         <td>${a.m || 0}</td><td>${a.runs || 0}</td><td>${f1(a.avg)}</td><td>${f1(a.sr, 1)}</td><td>${a.inn ? a.hs + (a.hsNo ? '*' : '') : '-'}</td><td>${a.hun || 0}/${a.fif || 0}</td><td>${a.w || 0}</td><td>${a.w ? a.bbW + '/' + a.bbR : '-'}</td><td>${f1(a.econ)}</td><td>${(a.c || 0) + (a.st || 0)}</td></tr>`; }).join('')}</table></div>`;
     const bind = (id, k) => $(id).onchange = e => { PL[k] = e.target.value; players(); };
     view.querySelectorAll('[data-pid]').forEach(a => a.onclick = e => { e.preventDefault(); profile(allTeams().flatMap(n => n.players).find(p => p.id === a.dataset.pid)); });

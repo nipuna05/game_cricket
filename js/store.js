@@ -212,7 +212,21 @@
     return a;
   }
   /* career aggregates for a container ("ALL" = main career records) and format filter */
+  /* every match together: main career records plus each tournament that is kept separate (tournaments that feed the career are already inside it) */
+  function aggregateEvery(fmtFilter) {
+    const cs = [get()].concat(get().tournaments.filter(t => !t.career)), map = {};
+    cs.forEach(C => Object.keys(C.players).forEach(pid => {
+      const p = C.players[pid], a = makeAgg(pid, p, fmtFilter && fmtFilter !== 'ALL' ? [fmtFilter] : Object.keys(p.f)), t = map[pid];
+      if (!t) { map[pid] = a; return; }
+      ['m', 'inn', 'no', 'runs', 'balls', 'f4', 's6', 'fif', 'hun', 'duck', 'bi', 'bb', 'br', 'w', 'five', 'c', 'st', 'ro'].forEach(k => t[k] += a[k]);
+      if (a.hs > t.hs) { t.hs = a.hs; t.hsNo = a.hsNo; }
+      if (a.bbW > t.bbW || (a.bbW === t.bbW && a.bbW > 0 && a.bbR < t.bbR)) { t.bbW = a.bbW; t.bbR = a.bbR; }
+      t.avg = avg(t.runs, t.inn - t.no); t.sr = t.balls ? t.runs / t.balls * 100 : null; t.bavg = t.w ? t.br / t.w : null; t.econ = t.bb ? t.br / (t.bb / 6) : null; t.bsr = t.w ? t.bb / t.w : null;
+    }));
+    return Object.keys(map).map(k => map[k]);
+  }
   function aggregate(fmtFilter, scopeId) {
+    if (scopeId === 'EVERY') return aggregateEvery(fmtFilter);
     const C = containerOf(scopeId) || get();
     return Object.keys(C.players).map(pid => {
       const p = C.players[pid];

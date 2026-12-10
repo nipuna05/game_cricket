@@ -1035,20 +1035,21 @@
   }
 
   /* ---------- players ---------- */
-  const PL = { cat: 'ALL', scope: 'ALL', fmt: 'ALL', nation: 'ALL', role: 'ALL', q: '', sort: 'rating' };
+  const PL = { cat: 'ALL', scope: 'EVERY', fmt: 'ALL', nation: 'ALL', role: 'ALL', q: '', sort: 'rating' };
   function players() {
     const ns = allTeams().filter(t => PL.cat === 'ALL' || t.cat === PL.cat), agg = {}; S.aggregate(PL.fmt, PL.scope).forEach(a => agg[a.id] = a);
     if (PL.nation !== 'ALL' && !ns.some(t => t.id === PL.nation)) PL.nation = 'ALL';
     const seen = new Set();
     let list = ns.filter(t => PL.nation === 'ALL' || t.id === PL.nation).flatMap(n => n.players).filter(p => !seen.has(p.id) && seen.add(p.id)).filter(p => (PL.role === 'ALL' || p.role === PL.role || PL.role === 'BAT' || (PL.role === 'BWL' && p.role === 'AR')) && p.name.toLowerCase().includes(PL.q.toLowerCase()));
-    list.sort((a, b) => PL.sort === 'name' ? a.name.localeCompare(b.name) : PL.role === 'BAT' ? b.bat - a.bat : PL.role === 'BWL' ? b.bowl - a.bowl : rating(b) - rating(a));
+    const ag = p => agg[p.id] || {};   // most runs (most wickets for bowlers) first; players with no matches follow in rating order
+    list.sort((a, b) => PL.sort === 'name' ? a.name.localeCompare(b.name) : PL.role === 'BWL' ? (ag(b).w || 0) - (ag(a).w || 0) || b.bowl - a.bowl : (ag(b).runs || 0) - (ag(a).runs || 0) || (PL.role === 'BAT' ? b.bat - a.bat : rating(b) - rating(a)));
     view.innerHTML = `<h1>Players &amp; records</h1><div id="prof"></div><div class="card"><div class="row">
       <input id="q" placeholder="Search" value="${esc(PL.q)}">
       <select id="pc"><option value="ALL">All categories</option>${catOptions(PL.cat)}</select>
       <select id="n"><option value="ALL">All teams</option>${ns.map(n => `<option value="${n.id}" ${n.id === PL.nation ? 'selected' : ''}>${esc(n.name)}</option>`).join('')}</select>
       <select id="r">${['ALL', 'BAT', 'WK', 'AR', 'BWL'].map(r => `<option ${r === PL.role ? 'selected' : ''}>${r}</option>`).join('')}</select>
       <select id="f"><option value="ALL">All formats</option>${fmtKeys().map(k => `<option value="${k}" ${k === PL.fmt ? 'selected' : ''}>${E.FORMATS[k].name}</option>`).join('')}</select>
-      ${scopeSelect(PL.scope, 'sc')}<span class="mut small">Stats come from matches played in this game.</span></div></div>
+      ${scopeSelect(PL.scope, 'sc', true)}<span class="mut small">Stats come from matches played in this game.</span></div></div>
       <div class="card"><table><tr><th>Player</th><th>Nat</th><th>Role</th><th>Bat</th><th>Bowl</th><th>M</th><th>Runs</th><th>Avg</th><th>SR</th><th>HS</th><th>100/50</th><th>Wkts</th><th>BBI</th><th>Econ</th><th>Ct</th></tr>
       ${list.slice(0, 300).map(p => { const a = agg[p.id] || {}; return `<tr><td><a href="#players" data-pid="${p.id}">${esc(p.name)}</a></td><td>${esc(p.nation)}</td><td><span class="tag ${p.role}">${p.role}</span>${p.keeper && p.role !== 'WK' ? ' <span class="mut small" title="Has kept wicket">🧤 keeps</span>' : ''}</td><td>${p.bat}</td><td>${p.bowl}${p.type ? ' ' + p.type : ''}</td>
         <td>${a.m || 0}</td><td>${a.runs || 0}</td><td>${f1(a.avg)}</td><td>${f1(a.sr, 1)}</td><td>${a.inn ? a.hs + (a.hsNo ? '*' : '') : '-'}</td><td>${a.hun || 0}/${a.fif || 0}</td><td>${a.w || 0}</td><td>${a.w ? a.bbW + '/' + a.bbR : '-'}</td><td>${f1(a.econ)}</td><td>${(a.c || 0) + (a.st || 0)}</td></tr>`; }).join('')}</table></div>`;
@@ -1077,7 +1078,7 @@
 
   /* ---------- records ---------- */
   const RC = { fmt: 'ALL', scope: 'ALL' };
-  function scopeSelect(cur, id) { return `<select id="${id}"><option value="ALL">Main career records (friendlies)</option>${S.get().tournaments.map(t => `<option value="${t.id}" ${t.id === cur ? 'selected' : ''}>🏆 ${esc(t.name)}</option>`).join('')}</select>`; }
+  function scopeSelect(cur, id, every) { return `<select id="${id}">${every ? `<option value="EVERY" ${cur === 'EVERY' ? 'selected' : ''}>All matches (friendlies + every tournament)</option>` : ''}<option value="ALL" ${cur === 'ALL' ? 'selected' : ''}>Main career records (friendlies)</option>${S.get().tournaments.map(t => `<option value="${t.id}" ${t.id === cur ? 'selected' : ''}>🏆 ${esc(t.name)}</option>`).join('')}</select>`; }
   function records() {
     if (RC.scope !== 'ALL' && !S.tournament(RC.scope)) RC.scope = 'ALL';
     const agg = S.aggregate(RC.fmt, RC.scope), st = S.containerOf(RC.scope);

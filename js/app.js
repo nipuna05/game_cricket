@@ -1037,8 +1037,8 @@
     const ns = allTeams().filter(t => PL.cat === 'ALL' || t.cat === PL.cat), agg = {}; S.aggregate(PL.fmt, PL.scope).forEach(a => agg[a.id] = a);
     if (PL.nation !== 'ALL' && !ns.some(t => t.id === PL.nation)) PL.nation = 'ALL';
     const seen = new Set();
-    let list = ns.filter(t => PL.nation === 'ALL' || t.id === PL.nation).flatMap(n => n.players).filter(p => !seen.has(p.id) && seen.add(p.id)).filter(p => (PL.role === 'ALL' || p.role === PL.role || (PL.role === 'BAT' && (p.role === 'WK' || p.role === 'AR')) || (PL.role === 'BWL' && p.role === 'AR')) && p.name.toLowerCase().includes(PL.q.toLowerCase()));
-    list.sort((a, b) => PL.sort === 'name' ? a.name.localeCompare(b.name) : rating(b) - rating(a));
+    let list = ns.filter(t => PL.nation === 'ALL' || t.id === PL.nation).flatMap(n => n.players).filter(p => !seen.has(p.id) && seen.add(p.id)).filter(p => (PL.role === 'ALL' || p.role === PL.role || PL.role === 'BAT' || (PL.role === 'BWL' && p.role === 'AR')) && p.name.toLowerCase().includes(PL.q.toLowerCase()));
+    list.sort((a, b) => PL.sort === 'name' ? a.name.localeCompare(b.name) : PL.role === 'BAT' ? b.bat - a.bat : PL.role === 'BWL' ? b.bowl - a.bowl : rating(b) - rating(a));
     view.innerHTML = `<h1>Players &amp; records</h1><div id="prof"></div><div class="card"><div class="row">
       <input id="q" placeholder="Search" value="${esc(PL.q)}">
       <select id="pc"><option value="ALL">All categories</option>${catOptions(PL.cat)}</select>

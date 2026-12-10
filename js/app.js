@@ -1049,13 +1049,13 @@
       <select id="n"><option value="ALL">All teams</option>${ns.map(n => `<option value="${n.id}" ${n.id === PL.nation ? 'selected' : ''}>${esc(n.name)}</option>`).join('')}</select>
       <select id="r">${['ALL', 'BAT', 'WK', 'AR', 'BWL'].map(r => `<option ${r === PL.role ? 'selected' : ''}>${r}</option>`).join('')}</select>
       <select id="f"><option value="ALL">All formats</option>${fmtKeys().map(k => `<option value="${k}" ${k === PL.fmt ? 'selected' : ''}>${E.FORMATS[k].name}</option>`).join('')}</select>
-      ${scopeSelect(PL.scope, 'sc', true)}<span class="mut small">Stats come from matches played in this game.</span></div></div>
+      ${scopeSelect(PL.scope, 'sc', true)}<span class="mut small">Stats come from matches played in this game.</span></div>${(() => { const any = Object.values(agg).some(a => a.m > 0); if (any) return ''; const all = S.aggregate('ALL', PL.scope).some(a => a.m > 0); return `<div class="small" style="margin-top:8px;color:#e8b04a">${all && PL.fmt !== 'ALL' ? 'No ' + esc(E.FORMATS[PL.fmt] ? E.FORMATS[PL.fmt].name : PL.fmt) + ' matches here. Set the format to "All formats" to see the runs.' : 'No player stats recorded for this selection yet.'}</div>`; })()}</div>
       <div class="card"><table><tr><th>Player</th><th>Nat</th><th>Role</th><th>Bat</th><th>Bowl</th><th>M</th><th>Runs</th><th>Avg</th><th>SR</th><th>HS</th><th>100/50</th><th>Wkts</th><th>BBI</th><th>Econ</th><th>Ct</th></tr>
       ${list.slice(0, 300).map(p => { const a = agg[p.id] || {}; return `<tr><td><a href="#players" data-pid="${p.id}">${esc(p.name)}</a></td><td>${esc(p.nation)}</td><td><span class="tag ${p.role}">${p.role}</span>${p.keeper && p.role !== 'WK' ? ' <span class="mut small" title="Has kept wicket">🧤 keeps</span>' : ''}</td><td>${p.bat}</td><td>${p.bowl}${p.type ? ' ' + p.type : ''}</td>
         <td>${a.m || 0}</td><td>${a.runs || 0}</td><td>${f1(a.avg)}</td><td>${f1(a.sr, 1)}</td><td>${a.inn ? a.hs + (a.hsNo ? '*' : '') : '-'}</td><td>${a.hun || 0}/${a.fif || 0}</td><td>${a.w || 0}</td><td>${a.w ? a.bbW + '/' + a.bbR : '-'}</td><td>${f1(a.econ)}</td><td>${(a.c || 0) + (a.st || 0)}</td></tr>`; }).join('')}</table></div>`;
     const bind = (id, k) => $(id).onchange = e => { PL[k] = e.target.value; players(); };
     view.querySelectorAll('[data-pid]').forEach(a => a.onclick = e => { e.preventDefault(); profile(allTeams().flatMap(n => n.players).find(p => p.id === a.dataset.pid)); });
-    bind('#pc', 'cat'); bind('#n', 'nation'); bind('#r', 'role'); bind('#f', 'fmt'); bind('#sc', 'scope');
+    bind('#pc', 'cat'); bind('#n', 'nation'); bind('#r', 'role'); bind('#f', 'fmt'); $('#sc').onchange = e => { PL.scope = e.target.value; PL.fmt = 'ALL'; players(); };
     $('#q').oninput = e => { PL.q = e.target.value; const p = e.target.selectionStart; players(); const i = $('#q'); i.focus(); i.setSelectionRange(p, p); };
   }
 

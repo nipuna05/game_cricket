@@ -1093,17 +1093,18 @@
   }
 
   /* ---------- records ---------- */
-  const RC = { fmt: 'ALL', scope: 'ALL' };
+  const RC = { fmt: 'ALL', scope: 'EVERY' };
   function scopeSelect(cur, id, every) { return `<select id="${id}">${every ? `<option value="EVERY" ${cur === 'EVERY' ? 'selected' : ''}>All matches (friendlies + every tournament)</option>` : ''}<option value="ALL" ${cur === 'ALL' ? 'selected' : ''}>Main career records (friendlies)</option>${S.get().tournaments.map(t => `<option value="${t.id}" ${t.id === cur ? 'selected' : ''}>🏆 ${esc(t.name)}</option>`).join('')}</select>`; }
   function records() {
-    if (RC.scope !== 'ALL' && !S.tournament(RC.scope)) RC.scope = 'ALL';
-    const agg = S.aggregate(RC.fmt, RC.scope), st = S.containerOf(RC.scope);
+    if (RC.scope !== 'ALL' && RC.scope !== 'EVERY' && !S.tournament(RC.scope)) RC.scope = 'EVERY';
+    const agg = S.aggregate(RC.fmt, RC.scope), cs = RC.scope === 'EVERY' ? [S.get()].concat(S.get().tournaments.filter(t => !t.career)) : [S.containerOf(RC.scope)];   // 'EVERY' = friendlies + every tournament kept separate
+    const st = { teams: {}, matches: [].concat(...cs.map(c => c.matches || [])).sort((a, b) => (b.date || 0) > (a.date || 0) ? 1 : -1) };
     const top = (arr, key, n, filt, dir) => arr.filter(filt || (a => true)).sort((a, b) => dir === 'asc' ? a[key] - b[key] : b[key] - a[key]).slice(0, n || 8);
     const board = (title, rows, cols) => `<div class="card"><h2>${title}</h2><table><tr><th>Player</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr>
       ${rows.map(r => `<tr><td>${esc(r.name)} <span class="mut small">${esc(r.nation)}</span></td>${cols.map(c => `<td>${c[1](r)}</td>`).join('')}</tr>`).join('') || '<tr><td class="mut">No data yet</td></tr>'}</table></div>`;
-    const tm = []; Object.keys(st.teams).forEach(id => { const t = st.teams[id]; Object.keys(t.f).forEach(f => { if (RC.fmt === 'ALL' || f === RC.fmt) { const r = t.f[f]; let x = tm.find(y => y.id === id); if (!x) tm.push(x = { id, name: t.name, p: 0, w: 0, l: 0, t: 0, d: 0, hi: 0, lo: null }); x.p += r.p; x.w += r.w; x.l += r.l; x.t += r.t; x.d += r.d; x.hi = Math.max(x.hi, r.hi); if (r.lo != null && (x.lo == null || r.lo < x.lo)) x.lo = r.lo; } }); });
+    const tm = []; cs.forEach(C => Object.keys(C.teams || {}).forEach(id => { const t = C.teams[id]; Object.keys(t.f).forEach(f => { if (RC.fmt === 'ALL' || f === RC.fmt) { const r = t.f[f]; let x = tm.find(y => y.id === id); if (!x) tm.push(x = { id, name: t.name, p: 0, w: 0, l: 0, t: 0, d: 0, hi: 0, lo: null }); x.p += r.p; x.w += r.w; x.l += r.l; x.t += r.t; x.d += r.d; x.hi = Math.max(x.hi, r.hi); if (r.lo != null && (x.lo == null || r.lo < x.lo)) x.lo = r.lo; } }); }));
     tm.sort((a, b) => b.w - a.w);
-    view.innerHTML = `<h1>Records</h1><div class="row" style="margin-bottom:8px"><label style="margin:0">Competition</label>${scopeSelect(RC.scope, 'rsc')}</div><div class="tabs">${['ALL'].concat(fmtKeys()).map(f => `<button class="${f === RC.fmt ? 'on' : ''}" data-f="${f}">${f === 'ALL' ? 'All formats' : E.FORMATS[f].name}</button>`).join('')}</div>
+    view.innerHTML = `<h1>Records</h1><div class="row" style="margin-bottom:8px"><label style="margin:0">Competition</label>${scopeSelect(RC.scope, 'rsc', true)}</div><div class="tabs">${['ALL'].concat(fmtKeys()).map(f => `<button class="${f === RC.fmt ? 'on' : ''}" data-f="${f}">${f === 'ALL' ? 'All formats' : E.FORMATS[f].name}</button>`).join('')}</div>
       <div class="grid g2">
       ${board('Most runs', top(agg, 'runs', 8, a => a.runs > 0), [['Inn', r => r.inn], ['Runs', r => '<b>' + r.runs + '</b>'], ['Avg', r => f1(r.avg)], ['SR', r => f1(r.sr, 1)]])}
       ${board('Highest scores', top(agg, 'hs', 8, a => a.hs > 0), [['HS', r => '<b>' + r.hs + (r.hsNo ? '*' : '') + '</b>']])}
